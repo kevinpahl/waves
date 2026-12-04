@@ -1,4 +1,4 @@
-"""Waves - public radio explorer (Streamlit).
+"""Waves - retro public radio explorer (Streamlit).
 
 Stations : Radio Browser (radio-browser.info) + SomaFM
 Now playing : ICY stream metadata / SomaFM songs API
@@ -7,6 +7,7 @@ All APIs used are free and need no API key.
 """
 import re
 import json
+import html
 import csv
 import io
 import random
@@ -320,116 +321,169 @@ import streamlit.components.v1 as components
 
 CSS = """
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Bungee&family=Space+Mono:wght@400;700&family=VT323&display=swap');
+:root {--wood:#1b110a; --panel:#2b1a0f; --panel2:#3a2414; --cream:#f3e4c1; --amber:#ffb000;
+       --orange:#ff6a1f; --teal:#3fb5a3; --red:#d9402a; --line:#5a3b22;}
 #MainMenu, footer {visibility:hidden;}
 header[data-testid="stHeader"] {background:transparent;}
-.stApp {background: radial-gradient(1200px 600px at 10% -10%, #1b2a6b88 0%, transparent 60%),
-        radial-gradient(900px 500px at 100% 0%, #0e749066 0%, transparent 55%), #070b1a;}
+.stApp {background:
+   repeating-linear-gradient(90deg, #00000000 0 3px, #00000012 3px 4px),
+   linear-gradient(180deg,#24160d 0%, #1b110a 100%);}
 .block-container {padding-top: 3rem; max-width: 1400px;}
-/* readable text everywhere, regardless of Streamlit theme */
+/* fonts (not on span, so icon fonts keep working) */
+.stApp, .stApp p, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp button,
+.stApp input, .stApp textarea {font-family:'Space Mono', ui-monospace, monospace !important;}
+/* readable text everywhere */
 .stApp, .stApp p, .stApp span, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
-[data-testid="stWidgetLabel"] *, [data-testid="stMarkdownContainer"] * {color:#e6ecff;}
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {color:#8fa0d6 !important;}
-a {color:#67e8f9 !important;}
-.waves-title {color:transparent !important;}
-.waves-tag {color:#8fa0d6 !important;}
+[data-testid="stWidgetLabel"] *, [data-testid="stMarkdownContainer"] * {color:var(--cream);}
+.stApp h3, .stApp h4 {font-family:'Bungee', sans-serif !important; letter-spacing:.03em; font-weight:400;}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {color:#c9a977 !important;}
+a {color:var(--amber) !important;}
+/* brand */
+.waves-brand {display:flex; align-items:center; gap:16px; margin-bottom:.5rem;}
+.waves-logo {width:64px; height:64px;}
+.waves-title {font-family:'Bungee', sans-serif !important; font-size:3.2rem; line-height:1; letter-spacing:.06em;
+  color:var(--cream) !important; text-shadow:3px 3px 0 var(--orange), 6px 6px 0 var(--red);}
+.waves-tag {font-family:'VT323', monospace !important; font-size:1.4rem; letter-spacing:.2em; color:var(--amber) !important;
+  text-transform:uppercase; margin-top:8px;}
+.retro-stripe {height:14px; margin:10px 0 18px; border-radius:2px;
+  background:linear-gradient(180deg,#ffb000 0 25%, #ff6a1f 25% 50%, #d9402a 50% 75%, #7a2a1a 75% 100%);}
 /* inputs */
 [data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="base-input"], input, textarea {
-  background:#0d1430 !important; color:#e6ecff !important; border-color:#2a3668 !important;}
-[data-baseweb="select"] *, [data-baseweb="input"] * {color:#e6ecff !important;}
-[data-baseweb="select"] svg {fill:#e6ecff !important;}
-[data-baseweb="popover"], [data-baseweb="popover"] > div, [data-baseweb="menu"], ul[role="listbox"] {
-  background:#0d1430 !important;}
-[data-baseweb="popover"] li, [data-baseweb="popover"] li * {color:#e6ecff !important; background:transparent !important;}
-[data-baseweb="popover"] li:hover, [data-baseweb="popover"] li[aria-selected="true"] {background:#1b2a6b !important;}
-[data-testid="stAlert"] {background:#101733 !important; border:1px solid #2a3668; border-radius:12px;}
-[data-testid="stAlert"] * {color:#e6ecff !important;}
-[data-testid="stExpander"] {border:1px solid #1f2a55; border-radius:12px; background:#0b1128;}
-.waves-brand {display:flex; align-items:center; gap:14px; margin-bottom:.6rem;}
-.waves-logo {width:46px; height:46px;}
-.waves-title {font-size:2.6rem; font-weight:800; letter-spacing:.04em; line-height:1;
-  background:linear-gradient(90deg,#22d3ee,#818cf8 55%,#f472b6); -webkit-background-clip:text;
-  -webkit-text-fill-color:transparent;}
-.waves-tag {font-size:.85rem; letter-spacing:.25em; text-transform:uppercase; margin-top:4px;}
-/* nav pills */
+  background:var(--panel) !important; color:var(--cream) !important; border-color:var(--line) !important; border-radius:4px !important;}
+[data-baseweb="select"] *, [data-baseweb="input"] * {color:var(--cream) !important;}
+[data-baseweb="select"] svg {fill:var(--cream) !important;}
+[data-baseweb="popover"], [data-baseweb="popover"] > div, [data-baseweb="menu"], ul[role="listbox"] {background:var(--panel) !important;}
+[data-baseweb="popover"] li, [data-baseweb="popover"] li * {color:var(--cream) !important; background:transparent !important;}
+[data-baseweb="popover"] li:hover, [data-baseweb="popover"] li[aria-selected="true"] {background:var(--panel2) !important;}
+[data-baseweb="tag"] {background:var(--orange) !important;}
+[data-baseweb="tag"] * {color:#1b110a !important;}
+[data-testid="stAlert"] {background:var(--panel) !important; border:2px solid var(--line); border-radius:4px;}
+[data-testid="stAlert"] * {color:var(--cream) !important;}
+[data-testid="stExpander"] {border:2px solid var(--line); border-radius:4px; background:var(--panel);}
+/* nav: chunky push-buttons */
 div[data-testid="stSegmentedControl"] button, div[data-testid="stButtonGroup"] button {
-  border-radius:999px !important; padding:.45rem 1.2rem !important; font-weight:600;
-  border:1px solid #2a3668 !important; background:#0d1430 !important;}
-div[data-testid="stSegmentedControl"] button *, div[data-testid="stButtonGroup"] button * {color:#e6ecff !important;}
+  border-radius:4px !important; padding:.55rem 1.4rem !important; font-weight:700; text-transform:uppercase; letter-spacing:.08em;
+  border:2px solid #0d0804 !important; background:linear-gradient(180deg,#58381f,#3a2414) !important; box-shadow:0 4px 0 #0d0804;}
+div[data-testid="stSegmentedControl"] button *, div[data-testid="stButtonGroup"] button * {color:var(--cream) !important;}
 div[data-testid="stSegmentedControl"] button[aria-checked="true"], div[data-testid="stButtonGroup"] button[aria-checked="true"],
 div[data-testid="stButtonGroup"] button[kind*="Active"] {
-  background:linear-gradient(90deg,#0891b2,#6366f1) !important; border-color:transparent !important;}
+  background:linear-gradient(180deg,#ffc933,#ff9a00) !important; box-shadow:0 1px 0 #0d0804, 0 0 18px #ffb00088; transform:translateY(3px);}
+div[data-testid="stSegmentedControl"] button[aria-checked="true"] *, div[data-testid="stButtonGroup"] button[aria-checked="true"] *,
+div[data-testid="stButtonGroup"] button[kind*="Active"] * {color:#1b110a !important;}
 /* buttons */
-.stButton > button, .stDownloadButton > button {border-radius:12px; border:1px solid #1f2a55; background:#0d1430;
-  transition:all .15s; text-align:left; justify-content:flex-start;}
-.stButton > button *, .stDownloadButton > button * {color:#e6ecff !important;}
-.stButton > button:hover {border-color:#22d3ee; transform:translateX(3px); background:#121b44;}
-div[data-testid="stVerticalBlockBorderWrapper"] {border-radius:16px; border-color:#1f2a55 !important;}
-img {border-radius:12px;}
-hr {border-color:#1f2a55 !important;}
-section[data-testid="stSidebar"] {background:#0a1026 !important; border-right:1px solid #1f2a55;}
+.stButton > button, .stDownloadButton > button {border-radius:4px; border:2px solid #0d0804; background:linear-gradient(180deg,#4a2f1a,#33200f);
+  box-shadow:0 3px 0 #0d0804; text-align:left; justify-content:flex-start; transition:transform .08s, box-shadow .08s;}
+.stButton > button *, .stDownloadButton > button * {color:var(--cream) !important;}
+.stButton > button:hover {border-color:var(--amber); background:linear-gradient(180deg,#5a3a20,#3d2714);}
+.stButton > button:active {transform:translateY(3px); box-shadow:0 0 0 #0d0804;}
+div[data-testid="stVerticalBlockBorderWrapper"] {border-radius:6px; border:2px solid var(--line) !important; background:#22150c;}
+hr {border-color:var(--line) !important;}
+section[data-testid="stSidebar"] {background:linear-gradient(180deg,#2e1c10,#241509) !important; border-right:4px solid #0d0804;}
 </style>
 <div class="waves-brand">
-  <svg class="waves-logo" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-width="5">
-    <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs>
-    <path d="M6 22c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)"/>
-    <path d="M6 34c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)" opacity=".75"/>
-    <path d="M6 46c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)" opacity=".5"/>
+  <svg class="waves-logo" viewBox="0 0 64 64">
+    <line x1="18" y1="14" x2="40" y2="2" stroke="#f3e4c1" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="4" y="14" width="56" height="42" rx="7" fill="#ff6a1f" stroke="#0d0804" stroke-width="3"/>
+    <rect x="9" y="20" width="26" height="30" rx="4" fill="#3a2414" stroke="#0d0804" stroke-width="2"/>
+    <g stroke="#ffb000" stroke-width="2"><line x1="14" y1="27" x2="30" y2="27"/><line x1="14" y1="33" x2="30" y2="33"/><line x1="14" y1="39" x2="30" y2="39"/><line x1="14" y1="45" x2="30" y2="45"/></g>
+    <circle cx="47" cy="29" r="7" fill="#f3e4c1" stroke="#0d0804" stroke-width="2"/><line x1="47" y1="29" x2="47" y2="24" stroke="#0d0804" stroke-width="2"/>
+    <circle cx="47" cy="45" r="4" fill="#ffb000" stroke="#0d0804" stroke-width="2"/>
   </svg>
-  <div><div class="waves-title">WAVES</div><div class="waves-tag">radio from everywhere</div></div>
+  <div><div class="waves-title">WAVES</div><div class="waves-tag">★ radio from everywhere ★</div></div>
 </div>
+<div class="retro-stripe"></div>
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
 
+def safe_img(container, url, width):
+    """Let the browser load the image, so a dead logo URL can't crash the app."""
+    if not url or not url.startswith(("http://", "https://")):
+        return
+    w = f"{width}px" if width else "100%"
+    container.markdown(
+        f'<img src="{html.escape(url, quote=True)}" referrerpolicy="no-referrer" loading="lazy" '
+        f'style="width:{w};max-width:100%;border-radius:4px;border:2px solid #0d0804;object-fit:cover" alt="">',
+        unsafe_allow_html=True)
+
+
 def player_html(stream, name, logo, style):
-    """Custom audio player with an animated visualizer (runs in an iframe)."""
+    """Retro receiver-style audio player with an animated visualizer (runs in an iframe)."""
     return """
-<div id="wrap" style="font-family:system-ui,sans-serif;color:#e6ecff">
- <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">
-  <button id="pp" aria-label="play" style="width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;
-    background:linear-gradient(135deg,#22d3ee,#6366f1);color:#fff;font-size:22px;box-shadow:0 0 24px #22d3ee66">▶</button>
-  <div style="flex:1;min-width:0"><div id="st" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">__NAME__</div>
-   <div id="sub" style="font-size:12px;color:#8fa0d6">Press play to tune in</div></div>
-  <span style="font-size:14px">🔈</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" style="width:110px;accent-color:#22d3ee">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=VT323&display=swap');
+body{margin:0;background:transparent}
+#rx{font-family:'Space Mono',monospace;color:#f3e4c1;padding:14px;border-radius:8px;border:3px solid #0d0804;
+  background:repeating-linear-gradient(90deg,#00000000 0 5px,#0000001a 5px 6px),linear-gradient(180deg,#5a3a20,#3a2414);
+  box-shadow:inset 0 0 0 2px #7b5230, 0 6px 0 #0d0804}
+#top{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+#pp{flex:none;width:62px;height:62px;border-radius:50%;border:3px solid #0d0804;cursor:pointer;font-size:22px;color:#2b1a0f;
+  background:radial-gradient(circle at 35% 30%,#ffe9a8,#d9a441 55%,#8a5a1a);box-shadow:0 4px 0 #0d0804, inset 0 -3px 6px #00000055}
+#pp:active{transform:translateY(3px);box-shadow:0 1px 0 #0d0804}
+#disp{flex:1;min-width:0;background:#120a05;border:3px solid #0d0804;border-radius:6px;padding:6px 12px;
+  box-shadow:inset 0 0 14px #000, inset 0 0 0 1px #3a2414}
+#st{font-family:'VT323',monospace;font-size:30px;line-height:1.05;color:#ffb000;text-shadow:0 0 8px #ff9a0099;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub{font-family:'VT323',monospace;font-size:19px;color:#c9a977;letter-spacing:.12em;text-transform:uppercase}
+#volbox{flex:none;text-align:center;font-size:11px;letter-spacing:.15em;color:#f3e4c1}
+#vol{width:100px;accent-color:#ffb000}
+canvas{display:block;width:100%;height:170px;border-radius:6px;border:3px solid #0d0804;box-shadow:inset 0 0 12px #000}
+</style>
+<div id="rx">
+ <div id="top">
+  <button id="pp" aria-label="play">▶</button>
+  <div id="disp"><div id="st">__NAME__</div><div id="sub">Press play to tune in</div></div>
+  <div id="volbox">VOL<br><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></div>
  </div>
- <canvas id="cv" style="width:100%;height:150px;border-radius:14px;background:linear-gradient(180deg,#0b1128,#0a0f24);
-   border:1px solid #1f2a55"></canvas>
+ <canvas id="cv"></canvas>
  <audio id="au" preload="none" src="__STREAM__"></audio>
 </div>
 <script>
 const au=document.getElementById('au'),pp=document.getElementById('pp'),cv=document.getElementById('cv'),
       sub=document.getElementById('sub'),vol=document.getElementById('vol'),ctx=cv.getContext('2d');
-const STYLE="__STYLE__"; let amp=0, target=0, t=0, N=48, lv=new Array(N).fill(0);
+const STYLE="__STYLE__"; let amp=0,target=0,t=0,N=24,lv=new Array(N).fill(0),vl=0,vr=0;
 function fit(){const r=window.devicePixelRatio||1;cv.width=cv.clientWidth*r;cv.height=cv.clientHeight*r;ctx.setTransform(r,0,0,r,0,0);}
 fit(); addEventListener('resize',fit);
 au.volume=.8; vol.oninput=()=>au.volume=vol.value;
-pp.onclick=()=>{ if(au.paused){sub.textContent='Connecting…';au.play().catch(e=>sub.textContent='Could not play this stream ('+e.name+')');}
+pp.onclick=()=>{ if(au.paused){sub.textContent='Tuning…';au.play().catch(e=>sub.textContent='Cannot play ('+e.name+')');}
                  else{au.pause();} };
-au.onplaying=()=>{pp.textContent='❚❚';sub.textContent='Live now';target=1};
+au.onplaying=()=>{pp.textContent='❚❚';sub.textContent='● On air';target=1};
 au.onpause=()=>{pp.textContent='▶';sub.textContent='Paused';target=0};
 au.onwaiting=()=>{sub.textContent='Buffering…'};
-au.onerror=()=>{sub.textContent='Stream unavailable. Try another station.';target=0;pp.textContent='▶'};
-function grad(w){const g=ctx.createLinearGradient(0,0,w,0);g.addColorStop(0,'#22d3ee');g.addColorStop(.55,'#818cf8');g.addColorStop(1,'#f472b6');return g;}
-function draw(){
-  t+=.035; amp+=(target-amp)*.06;
-  const w=cv.clientWidth,h=cv.clientHeight; ctx.clearRect(0,0,w,h); const g=grad(w);
-  for(let i=0;i<N;i++){ const x=i/N;
-    const v=(Math.sin(t*2.1+i*.45)+Math.sin(t*1.3+i*.21+1.7)+Math.sin(t*3.1+i*.9)*.6+2.6)/5.2;
-    const beat=.65+.35*Math.max(0,Math.sin(t*2.6));
-    lv[i]+=((.08+v*beat*amp)-lv[i])*.25; }
-  ctx.shadowColor='#22d3ee';ctx.shadowBlur=12;
-  if(STYLE==='Bars'){ const bw=w/N; ctx.fillStyle=g;
-    for(let i=0;i<N;i++){const bh=lv[i]*h*.9; ctx.beginPath();ctx.roundRect(i*bw+2,h-bh,bw-4,bh,4);ctx.fill();}
-  } else if(STYLE==='Wave'){ ctx.lineWidth=3;
-    for(let k=0;k<3;k++){ ctx.strokeStyle=g; ctx.globalAlpha=1-k*.3; ctx.beginPath();
-      for(let x=0;x<=w;x+=4){ const p=x/w, y=h/2+Math.sin(p*10+t*(2+k)+k)*h*.32*(.1+amp*.9)*(.5+.5*Math.sin(p*3+t))+k*6;
-        x?ctx.lineTo(x,y):ctx.moveTo(x,y);} ctx.stroke(); } ctx.globalAlpha=1;
-  } else { const cx=w/2,cy=h/2,r0=Math.min(w,h)*.22; ctx.lineWidth=3; ctx.strokeStyle=g;
-    for(let i=0;i<N*2;i++){const a=i/(N*2)*Math.PI*2, l=lv[i%N]*Math.min(w,h)*.3+4;
-      ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0);ctx.lineTo(cx+Math.cos(a)*(r0+l),cy+Math.sin(a)*(r0+l));ctx.stroke();}
-  }
-  requestAnimationFrame(draw);
-}
+au.onerror=()=>{sub.textContent='Stream unavailable - try another';target=0;pp.textContent='▶'};
+function scan(w,h){ctx.fillStyle='rgba(0,0,0,.18)';for(let y=0;y<h;y+=3)ctx.fillRect(0,y,w,1);}
+function levels(){for(let i=0;i<N;i++){const v=(Math.sin(t*2.1+i*.45)+Math.sin(t*1.3+i*.21+1.7)+Math.sin(t*3.1+i*.9)*.6+2.6)/5.2;
+  const beat=.65+.35*Math.max(0,Math.sin(t*2.6)); lv[i]+=((.04+v*beat*amp)-lv[i])*.3;}}
+function leds(w,h){ctx.fillStyle='#0d0805';ctx.fillRect(0,0,w,h);const segs=14,sh=h/segs,cw=w/N;
+  for(let i=0;i<N;i++){const lit=Math.round(lv[i]*segs);
+    for(let j=0;j<segs;j++){const y=h-(j+1)*sh,f=j/segs;const c=f<.6?'93,255,122':f<.85?'255,210,63':'255,77,46';
+      const on=j<lit;ctx.fillStyle=`rgba(${c},${on?1:.1})`;ctx.shadowColor=on?`rgb(${c})`:'transparent';ctx.shadowBlur=on?8:0;
+      ctx.fillRect(i*cw+2,y+2,cw-4,sh-3);}}ctx.shadowBlur=0;}
+function meter(x,y,w,h,val,label){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+  const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#fff1c9');g.addColorStop(1,'#e8c986');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
+  const cx=x+w/2,cy=y+h*1.12,R=h*.95;
+  for(let k=0;k<=10;k++){const a=Math.PI*(1.25+.5*k/10),r1=R*.8,r2=R*(k%5==0?.7:.74);
+    ctx.strokeStyle=k>=7?'#c0301c':'#2b1a0f';ctx.lineWidth=k%5==0?3:1.5;ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1);ctx.lineTo(cx+Math.cos(a)*r2,cy+Math.sin(a)*r2);ctx.stroke();}
+  ctx.strokeStyle='#c0301c';ctx.lineWidth=4;ctx.beginPath();ctx.arc(cx,cy,R*.84,Math.PI*(1.25+.35),Math.PI*1.75);ctx.stroke();
+  ctx.fillStyle='#2b1a0f';ctx.font='bold 13px Space Mono';ctx.textAlign='center';ctx.fillText('VU  '+label,cx,y+h*.78);
+  const a=Math.PI*(1.25+.5*val);ctx.strokeStyle='#1b110a';ctx.lineWidth=2.5;ctx.beginPath();
+  ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*R*.88,cy+Math.sin(a)*R*.88);ctx.stroke();ctx.restore();
+  ctx.strokeStyle='#0d0804';ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);}
+function vu(w,h){ctx.fillStyle='#120a05';ctx.fillRect(0,0,w,h);
+  const lo=(lv[1]+lv[3]+lv[5])/3,hi=(lv[14]+lv[17]+lv[20])/3;
+  vl+=((.06+lo*1.5)-vl)*.18;vr+=((.06+hi*1.5)-vr)*.18;const pad=10,mw=(w-pad*3)/2;
+  meter(pad,pad,mw,h-pad*2,Math.min(1,vl),'L');meter(pad*2+mw,pad,mw,h-pad*2,Math.min(1,vr),'R');}
+function scope(w,h){ctx.fillStyle='#04100a';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#0f3a1f';ctx.lineWidth=1;
+  for(let x=0;x<=w;x+=w/10){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
+  for(let y=0;y<=h;y+=h/6){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  ctx.strokeStyle='#5dff7a';ctx.shadowColor='#5dff7a';ctx.shadowBlur=12;ctx.lineWidth=2.5;ctx.beginPath();
+  for(let x=0;x<=w;x+=3){const p=x/w,y=h/2+(Math.sin(p*14+t*6)*.5+Math.sin(p*5-t*3)*.35+Math.sin(p*31+t*9)*.15)*h*.38*amp
+        +(Math.random()-.5)*(2+amp*3);x?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.stroke();ctx.shadowBlur=0;}
+function draw(){t+=.035;amp+=(target-amp)*.06;const w=cv.clientWidth,h=cv.clientHeight;ctx.clearRect(0,0,w,h);levels();
+  if(STYLE==='VU Meters')vu(w,h);else if(STYLE==='Scope')scope(w,h);else leds(w,h);
+  scan(w,h);requestAnimationFrame(draw);}
 draw();
 </script>""".replace("__STREAM__", stream.replace(chr(34), "%22")).replace("__NAME__", name.replace("<", "&lt;")).replace("__STYLE__", style)
 
@@ -447,8 +501,8 @@ def reset_filters():
 GENRE_PRESETS = ["rock", "pop", "jazz", "classical", "country", "hip hop", "electronic", "news", "talk", "oldies", "blues", "reggae"]
 
 with st.sidebar:
-    st.markdown("### 🌊 Filters")
-    viz = st.selectbox("Visualizer", ["Bars", "Wave", "Circle"])
+    st.markdown("### 📻 Filters")
+    viz = st.selectbox("Visualizer", ["LED Bars", "VU Meters", "Scope"])
     st.divider()
     if view == "Browse":
         st.button("↺ Reset filters", on_click=reset_filters)
@@ -501,7 +555,7 @@ if view == "🕘 History":
     for n, e in enumerate(items):
         c1, c2, c3 = st.columns([1, 6, 2])
         if e.get("art"):
-            c1.image(e["art"], width=64)
+            safe_img(c1, e["art"], 64)
         c2.markdown(f"**{e['title']}** · {e['artist']}  \n"
                     f"{' · '.join(x for x in [e.get('album'), e.get('year')] if x)}  \n"
                     f"_{e['station']['name']} · {e['time']}_")
@@ -558,7 +612,7 @@ with left:
         for s in stations:
             c1, c2 = st.columns([1, 6])
             if s["logo"]:
-                c1.image(s["logo"], width=36)
+                safe_img(c1, s["logo"], 36)
             star = "⭐ " if fav_key(s) in st.session_state["favs"] else ""
             playing = "▶ " if fav_key(s) == st.session_state["pick"] else ""
             if c2.button(f"{playing}{star}{s['name']}", key=f"b_{fav_key(s)}", use_container_width=True):
@@ -596,7 +650,7 @@ def now_playing(station):
     c1, c2 = st.columns([1, 1.4])
     with c1:
         if art:
-            st.image(art, use_container_width=True)
+            safe_img(st, art, None)
         else:
             st.caption("No album art found.")
     with c2:
@@ -641,14 +695,14 @@ def now_playing(station):
 with right:
     h1, h2 = st.columns([1, 5])
     if station["logo"]:
-        h1.image(station["logo"], width=64)
+        safe_img(h1, station["logo"], 64)
     h2.subheader(station["name"])
     h2.caption(" · ".join(x for x in [station["country"], station["tags"][:60], station["codec"],
                                       f"{station['bitrate']} kbps" if station["bitrate"] else ""] if x))
     is_fav = fav_key(station) in st.session_state["favs"]
     st.button("⭐ Saved - click to remove" if is_fav else "☆ Save to favorites",
               on_click=toggle_fav, args=(station,), key="favbtn")
-    components.html(player_html(station["stream"], station["name"], station["logo"], viz), height=250)
+    components.html(player_html(station["stream"], station["name"], station["logo"], viz), height=330)
     with st.expander("Player not working? Use the basic player"):
         st.audio(station["stream"])
     if station.get("desc"):
