@@ -1,4 +1,4 @@
-"""Public Radio Explorer - Streamlit app.
+"""Waves - public radio explorer (Streamlit).
 
 Stations : Radio Browser (radio-browser.info) + SomaFM
 Now playing : ICY stream metadata / SomaFM songs API
@@ -15,7 +15,7 @@ from pathlib import Path
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="Public Radio Explorer", page_icon="📻", layout="wide")
+st.set_page_config(page_title="Waves", page_icon="🌊", layout="wide")
 
 UA = {"User-Agent": "PublicRadioExplorer/1.0 (streamlit hobby app)"}
 RB_MIRRORS = [
@@ -315,13 +315,114 @@ def wikipedia_summary(artist, wiki_title=None):
 
 
 # ───────────────────────── UI ─────────────────────────
-st.title("📻 Public Radio Explorer")
+
+import streamlit.components.v1 as components
+
+CSS = """
+<style>
+#MainMenu, footer, header[data-testid="stHeader"] {visibility:hidden; height:0;}
+.stApp {background: radial-gradient(1200px 600px at 10% -10%, #1b2a6b55 0%, transparent 60%),
+        radial-gradient(900px 500px at 100% 0%, #0e7490440 0%, transparent 55%), #070b1a;}
+.block-container {padding-top: 1.2rem; max-width: 1400px;}
+.waves-brand {display:flex; align-items:center; gap:14px; margin-bottom:.4rem;}
+.waves-logo {width:46px; height:46px;}
+.waves-title {font-size:2.6rem; font-weight:800; letter-spacing:.04em; line-height:1;
+  background:linear-gradient(90deg,#22d3ee,#818cf8 55%,#f472b6); -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;}
+.waves-tag {color:#8fa0d6; font-size:.85rem; letter-spacing:.25em; text-transform:uppercase; margin-top:4px;}
+/* nav pills */
+div[data-testid="stSegmentedControl"] button, div[data-testid="stButtonGroup"] button {
+  border-radius:999px !important; padding:.45rem 1.2rem !important; font-weight:600;
+  border:1px solid #2a3668 !important; background:#0d1430 !important;}
+div[data-testid="stSegmentedControl"] button[aria-checked="true"], div[data-testid="stButtonGroup"] button[kind*="Active"] {
+  background:linear-gradient(90deg,#0891b2,#6366f1) !important; border-color:transparent !important; color:white !important;}
+/* station list buttons */
+.stButton > button {border-radius:12px; border:1px solid #1f2a55; background:#0d1430; transition:all .15s;
+  text-align:left; justify-content:flex-start;}
+.stButton > button:hover {border-color:#22d3ee; transform:translateX(3px); background:#121b44;}
+/* cards */
+div[data-testid="stVerticalBlockBorderWrapper"] {border-radius:16px; border-color:#1f2a55 !important;
+  background:#0b1128aa; backdrop-filter: blur(6px);}
+img {border-radius:12px;}
+hr {border-color:#1f2a55 !important;}
+section[data-testid="stSidebar"] {background:#0a1026; border-right:1px solid #1f2a55;}
+</style>
+<div class="waves-brand">
+  <svg class="waves-logo" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-width="5">
+    <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs>
+    <path d="M6 22c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)"/>
+    <path d="M6 34c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)" opacity=".75"/>
+    <path d="M6 46c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)" opacity=".5"/>
+  </svg>
+  <div><div class="waves-title">WAVES</div><div class="waves-tag">radio from everywhere</div></div>
+</div>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+
+def player_html(stream, name, logo, style):
+    """Custom audio player with an animated visualizer (runs in an iframe)."""
+    return """
+<div id="wrap" style="font-family:system-ui,sans-serif;color:#e6ecff">
+ <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">
+  <button id="pp" aria-label="play" style="width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;
+    background:linear-gradient(135deg,#22d3ee,#6366f1);color:#fff;font-size:22px;box-shadow:0 0 24px #22d3ee66">▶</button>
+  <div style="flex:1;min-width:0"><div id="st" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">__NAME__</div>
+   <div id="sub" style="font-size:12px;color:#8fa0d6">Press play to tune in</div></div>
+  <span style="font-size:14px">🔈</span><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" style="width:110px;accent-color:#22d3ee">
+ </div>
+ <canvas id="cv" style="width:100%;height:150px;border-radius:14px;background:linear-gradient(180deg,#0b1128,#0a0f24);
+   border:1px solid #1f2a55"></canvas>
+ <audio id="au" preload="none" src="__STREAM__"></audio>
+</div>
+<script>
+const au=document.getElementById('au'),pp=document.getElementById('pp'),cv=document.getElementById('cv'),
+      sub=document.getElementById('sub'),vol=document.getElementById('vol'),ctx=cv.getContext('2d');
+const STYLE="__STYLE__"; let amp=0, target=0, t=0, N=48, lv=new Array(N).fill(0);
+function fit(){const r=window.devicePixelRatio||1;cv.width=cv.clientWidth*r;cv.height=cv.clientHeight*r;ctx.setTransform(r,0,0,r,0,0);}
+fit(); addEventListener('resize',fit);
+au.volume=.8; vol.oninput=()=>au.volume=vol.value;
+pp.onclick=()=>{ if(au.paused){sub.textContent='Connecting…';au.play().catch(e=>sub.textContent='Could not play this stream ('+e.name+')');}
+                 else{au.pause();} };
+au.onplaying=()=>{pp.textContent='❚❚';sub.textContent='Live now';target=1};
+au.onpause=()=>{pp.textContent='▶';sub.textContent='Paused';target=0};
+au.onwaiting=()=>{sub.textContent='Buffering…'};
+au.onerror=()=>{sub.textContent='Stream unavailable. Try another station.';target=0;pp.textContent='▶'};
+function grad(w){const g=ctx.createLinearGradient(0,0,w,0);g.addColorStop(0,'#22d3ee');g.addColorStop(.55,'#818cf8');g.addColorStop(1,'#f472b6');return g;}
+function draw(){
+  t+=.035; amp+=(target-amp)*.06;
+  const w=cv.clientWidth,h=cv.clientHeight; ctx.clearRect(0,0,w,h); const g=grad(w);
+  for(let i=0;i<N;i++){ const x=i/N;
+    const v=(Math.sin(t*2.1+i*.45)+Math.sin(t*1.3+i*.21+1.7)+Math.sin(t*3.1+i*.9)*.6+2.6)/5.2;
+    const beat=.65+.35*Math.max(0,Math.sin(t*2.6));
+    lv[i]+=((.08+v*beat*amp)-lv[i])*.25; }
+  ctx.shadowColor='#22d3ee';ctx.shadowBlur=12;
+  if(STYLE==='Bars'){ const bw=w/N; ctx.fillStyle=g;
+    for(let i=0;i<N;i++){const bh=lv[i]*h*.9; ctx.beginPath();ctx.roundRect(i*bw+2,h-bh,bw-4,bh,4);ctx.fill();}
+  } else if(STYLE==='Wave'){ ctx.lineWidth=3;
+    for(let k=0;k<3;k++){ ctx.strokeStyle=g; ctx.globalAlpha=1-k*.3; ctx.beginPath();
+      for(let x=0;x<=w;x+=4){ const p=x/w, y=h/2+Math.sin(p*10+t*(2+k)+k)*h*.32*(.1+amp*.9)*(.5+.5*Math.sin(p*3+t))+k*6;
+        x?ctx.lineTo(x,y):ctx.moveTo(x,y);} ctx.stroke(); } ctx.globalAlpha=1;
+  } else { const cx=w/2,cy=h/2,r0=Math.min(w,h)*.22; ctx.lineWidth=3; ctx.strokeStyle=g;
+    for(let i=0;i<N*2;i++){const a=i/(N*2)*Math.PI*2, l=lv[i%N]*Math.min(w,h)*.3+4;
+      ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0);ctx.lineTo(cx+Math.cos(a)*(r0+l),cy+Math.sin(a)*(r0+l));ctx.stroke();}
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+</script>""".replace("__STREAM__", stream.replace(chr(34), "%22")).replace("__NAME__", name.replace("<", "&lt;")).replace("__STYLE__", style)
+
+
+view = st.segmented_control("nav", ["Browse", "⭐ Favorites", "🕘 History"], default="Browse",
+                            label_visibility="collapsed") or "Browse"
+
 
 GENRE_PRESETS = ["rock", "pop", "jazz", "classical", "country", "hip hop", "electronic", "news", "talk", "oldies", "blues", "reggae"]
 
 with st.sidebar:
-    st.header("Filters")
-    view = st.radio("View", ["Browse", "⭐ Favorites", "🕘 History"], horizontal=True)
+    st.markdown("### 🌊 Filters")
+    viz = st.selectbox("Visualizer", ["Bars", "Wave", "Circle"])
+    st.divider()
     if view == "Browse":
         sources = st.multiselect("Sources", ["Radio Browser", "SomaFM"], default=["Radio Browser", "SomaFM"])
         q = st.text_input("Station name contains")
@@ -517,7 +618,7 @@ with right:
     is_fav = fav_key(station) in st.session_state["favs"]
     st.button("⭐ Saved - click to remove" if is_fav else "☆ Save to favorites",
               on_click=toggle_fav, args=(station,), key="favbtn")
-    st.audio(station["stream"], format="audio/mpeg", autoplay=False)
+    components.html(player_html(station["stream"], station["name"], station["logo"], viz), height=250)
     if station.get("desc"):
         st.caption(station["desc"])
     if station["stream"].startswith("http://"):
