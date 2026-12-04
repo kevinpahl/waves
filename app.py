@@ -85,7 +85,11 @@ class RemoteStore:
     mode = "supabase"
 
     def __init__(self, url, key):
-        self.base = url.rstrip("/") + "/rest/v1/waves_users"
+        url = url.strip().rstrip("/")
+        if url.endswith("/rest/v1"):  # people often paste the API URL that already ends in /rest/v1
+            url = url[: -len("/rest/v1")]
+        self.base = url + "/rest/v1/waves_users"
+        key = key.strip()
         self.h = {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
 
     def get(self, u):
@@ -116,16 +120,33 @@ class RemoteStore:
         return None
 
 
-@st.cache_resource
+@st.cache_data(ttl=60, show_spinner=False)
+def _supabase_problem(url, key):
+    """Empty string if Supabase works, otherwise a short description of what is wrong."""
+    try:
+        r = RemoteStore(url, key)
+        resp = requests.get(r.base, headers=r.h, params={"select": "username", "limit": 1}, timeout=10)
+        if resp.status_code == 200:
+            return ""
+        return f"HTTP {resp.status_code}: {resp.text[:160]}"
+    except Exception as e:
+        return str(e)[:160]
+
+
 def get_store():
+    """Returns (store, note). note explains why we fell back to the local file, or is None."""
     try:
         cfg = st.secrets["supabase"]
-        return RemoteStore(cfg["url"], cfg["key"])
+        url, key = cfg["url"], cfg["key"]
     except Exception:
-        return LocalStore()
+        return LocalStore(), "No [supabase] section with url and key was found in Secrets."
+    problem = _supabase_problem(url, key)
+    if problem:
+        return LocalStore(), "Supabase is set up in Secrets but the connection failed. " + problem
+    return RemoteStore(url, key), None
 
 
-STORE = get_store()
+STORE, STORE_NOTE = get_store()
 
 st.session_state.setdefault("favs", {})
 st.session_state.setdefault("history", [])
@@ -608,8 +629,23 @@ input, textarea {font-size:16px !important;}
 [data-baseweb="popover"] li:hover, [data-baseweb="popover"] li[aria-selected="true"] {background:var(--surface2) !important;}
 [data-baseweb="tag"] {background:var(--accent2) !important;}
 [data-baseweb="tag"] * {color:#fff !important;}
-[data-testid="stAlert"] {background:var(--surface) !important; border:1px solid var(--line); border-radius:12px;}
-[data-testid="stAlert"] * {color:var(--text) !important;}
+[data-testid="stAlert"], [data-testid="stAlertContainer"], [data-baseweb="notification"] {
+  background:var(--surface) !important; border:1px solid var(--line); border-radius:12px;}
+[data-testid="stAlert"] *, [data-testid="stAlertContainer"] *, [data-baseweb="notification"] * {color:var(--text) !important;}
+/* form buttons, password eye, tabs, autofill */
+[data-testid="stFormSubmitButton"] button, button[data-testid="stBaseButton-secondaryFormSubmit"],
+button[kind="secondaryFormSubmit"], button[kind="primaryFormSubmit"] {
+  background:linear-gradient(135deg,var(--accent),#2bb8d9) !important; border:0 !important; justify-content:center; font-weight:700;}
+[data-testid="stFormSubmitButton"] button *, button[data-testid="stBaseButton-secondaryFormSubmit"] *,
+button[kind="secondaryFormSubmit"] *, button[kind="primaryFormSubmit"] * {color:#04201a !important;}
+[data-baseweb="input"] div, [data-baseweb="base-input"] div, [data-baseweb="input"] button {background-color:var(--surface) !important;}
+[data-baseweb="input"] svg {fill:var(--muted) !important;}
+[data-baseweb="tab-highlight"] {background-color:var(--accent) !important;}
+[data-baseweb="tab-border"] {background-color:var(--line) !important;}
+[data-baseweb="tab"] {color:var(--text) !important;}
+input:-webkit-autofill, input:-webkit-autofill:focus {-webkit-box-shadow:0 0 0 100px #121923 inset !important;
+  -webkit-text-fill-color:#eaf1fb !important; caret-color:#eaf1fb;}
+[data-testid="stForm"] {border:1px solid var(--line); border-radius:16px; background:var(--surface);}
 [data-testid="stExpander"] {border:1px solid var(--line); border-radius:14px; background:var(--surface);}
 [data-testid="stPopoverBody"] {background:var(--surface) !important; border:1px solid var(--line);}
 div[data-testid="stVerticalBlockBorderWrapper"] {border-radius:16px; border-color:var(--line) !important;}
@@ -746,6 +782,16 @@ def audius_search(q):
     return out
 
 
+
+def notice(text, kind="error"):
+    """Readable message box with its own inline colors (independent of Streamlit's theme)."""
+    bg, bd, fg = {"error": ("#3a1a1d", "#ff6b6b", "#ffe3e3"), "warn": ("#3a2e14", "#ffd166", "#fff1cc"),
+                  "info": ("#14283a", "#6c8cff", "#e3ecff")}[kind]
+    st.markdown(f'<div style="background:{bg};border:1px solid {bd};color:{fg};border-radius:12px;'
+                f'padding:12px 14px;margin:8px 0;font-size:15px;line-height:1.4;word-break:break-word">'
+                f'{html.escape(str(text))}</div>', unsafe_allow_html=True)
+
+
 NAV = ["📻 Radio", "🎵 Songs", "⭐ Saved", "🕘 History"]
 GENRE_PRESETS = ["rock", "pop", "jazz", "classical", "country", "hip hop", "electronic", "news", "talk", "oldies", "blues", "reggae"]
 
@@ -790,7 +836,7 @@ if "user" not in st.session_state and not st.session_state.get("guest"):
             if go:
                 name, err = check_login(u, pw)
                 if err:
-                    st.error(err)
+                    notice(err)
                 else:
                     start_session(STORE.get(name), remember)
                     st.rerun()
@@ -803,11 +849,11 @@ if "user" not in st.session_state and not st.session_state.get("guest"):
                 go2 = st.form_submit_button("Create account", use_container_width=True)
             if go2:
                 if p1 != p2:
-                    st.error("Passwords don't match.")
+                    notice("Passwords don't match.")
                 else:
                     err = sign_up(u2, p1)
                     if err:
-                        st.error(err)
+                        notice(err)
                     else:
                         name, _ = check_login(u2, p1)
                         start_session(STORE.get(name), remember2)
@@ -815,8 +861,11 @@ if "user" not in st.session_state and not st.session_state.get("guest"):
         if st.button("Continue as guest (nothing is saved)", use_container_width=True):
             st.session_state["guest"] = True
             st.rerun()
-        st.caption("Storage: " + ("Supabase database (permanent)." if STORE.mode == "supabase" else
-                   "local file. Fine on your own computer; on Streamlit Cloud it resets when the app restarts."))
+        if STORE.mode == "supabase":
+            st.caption("Storage: Supabase database (permanent).")
+        else:
+            notice("Accounts are being saved to a temporary file, so they disappear whenever the app restarts "
+                   "or is redeployed. " + (STORE_NOTE or ""), "warn")
     st.stop()
 
 # ───────────────────────── Header + top navigation ─────────────────────────
@@ -829,7 +878,7 @@ with hc2:
             st.markdown(f"Signed in as **{st.session_state['user']}**")
             st.button("Sign out", on_click=sign_out, key="signout")
             if st.session_state.get("persist_err"):
-                st.warning("Couldn't save to your account: " + st.session_state["persist_err"][:120])
+                notice("Couldn't save to your account: " + st.session_state["persist_err"][:120], "warn")
         else:
             st.caption("Guest mode: favorites and history last only for this visit.")
             st.button("Sign in / create account", on_click=leave_guest, key="signin")
@@ -848,7 +897,7 @@ if nav == NAV[1]:
         try:
             results = audius_search(sq.strip()) if indie else song_search(sq.strip())
         except Exception as e:
-            st.error(f"Song search failed: {e}")
+            notice(f"Song search failed: {e}")
         if not results:
             st.info("No playable results. Try a different search.")
     sel = st.session_state.get("song")
@@ -884,7 +933,7 @@ if nav == NAV[1]:
                     try:
                         vid = youtube_find(f"{sel['artist']} {sel['title']}", key)
                     except Exception as e:
-                        st.warning(f"YouTube search failed ({str(e)[:80]}). Showing the 30-second preview instead.")
+                        notice(f"YouTube search failed ({str(e)[:80]}). Showing the 30-second preview instead.", "warn")
                 if vid:
                     st.video(f"https://www.youtube.com/watch?v={vid[0]}")
                     st.caption(f"Full song via YouTube: {vid[1]}")
@@ -942,7 +991,7 @@ else:
         all_tags, languages = rb_tags(), [""] + rb_languages()
     except Exception as e:
         all_tags, languages = [], [""]
-        st.warning(str(e))
+        notice(str(e), "warn")
     with st.expander("🎚 Filters"):
         genres = st.multiselect("Genres (all must match)", sorted(set(GENRE_PRESETS + all_tags)), key="f_genres")
         f1, f2 = st.columns(2)
@@ -962,7 +1011,7 @@ else:
         if "Radio Browser" in sources:
             stations += rb_search(q, state, tuple(genres), language, codec, min_bitrate, sort, limit)
     except Exception as e:
-        st.error(f"Radio Browser: {e}")
+        notice(f"Radio Browser: {e}")
     try:
         if "SomaFM" in sources and not language and not state:
             soma = somafm_stations()
@@ -973,8 +1022,7 @@ else:
                 soma = []
             stations += [s for s in soma if s["bitrate"] >= min_bitrate]
     except Exception as e:
-        st.error(f"SomaFM: {e}")
-
+        notice(f"SomaFM: {e}")
 jump = st.session_state.get("jump")
 if jump and fav_key(jump) not in {fav_key(x) for x in stations}:
     stations.insert(0, jump)
@@ -1054,7 +1102,7 @@ with playcol:
     st.button("⭐ Saved. Tap to remove" if is_fav else "☆ Save station", on_click=toggle_fav, args=(station,),
               key="favbtn", use_container_width=True)
     if station["stream"].startswith("http://"):
-        st.warning("This stream is plain HTTP, so browsers may block it on an HTTPS site. Try another station.")
+        notice("This stream is plain HTTP, so browsers may block it on an HTTPS site. Try another station.", "warn")
     with st.expander("Player not working? Use the basic player"):
         st.audio(station["stream"])
     if station.get("desc"):

@@ -1,0 +1,5 @@
+users.json
+favorites.json
+history.json
+.streamlit/secrets.toml
+__pycache__/
