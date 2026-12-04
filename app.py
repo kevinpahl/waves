@@ -320,32 +320,53 @@ import streamlit.components.v1 as components
 
 CSS = """
 <style>
-#MainMenu, footer, header[data-testid="stHeader"] {visibility:hidden; height:0;}
-.stApp {background: radial-gradient(1200px 600px at 10% -10%, #1b2a6b55 0%, transparent 60%),
-        radial-gradient(900px 500px at 100% 0%, #0e7490440 0%, transparent 55%), #070b1a;}
-.block-container {padding-top: 1.2rem; max-width: 1400px;}
-.waves-brand {display:flex; align-items:center; gap:14px; margin-bottom:.4rem;}
+#MainMenu, footer {visibility:hidden;}
+header[data-testid="stHeader"] {background:transparent;}
+.stApp {background: radial-gradient(1200px 600px at 10% -10%, #1b2a6b88 0%, transparent 60%),
+        radial-gradient(900px 500px at 100% 0%, #0e749066 0%, transparent 55%), #070b1a;}
+.block-container {padding-top: 3rem; max-width: 1400px;}
+/* readable text everywhere, regardless of Streamlit theme */
+.stApp, .stApp p, .stApp span, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+[data-testid="stWidgetLabel"] *, [data-testid="stMarkdownContainer"] * {color:#e6ecff;}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {color:#8fa0d6 !important;}
+a {color:#67e8f9 !important;}
+.waves-title {color:transparent !important;}
+.waves-tag {color:#8fa0d6 !important;}
+/* inputs */
+[data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="base-input"], input, textarea {
+  background:#0d1430 !important; color:#e6ecff !important; border-color:#2a3668 !important;}
+[data-baseweb="select"] *, [data-baseweb="input"] * {color:#e6ecff !important;}
+[data-baseweb="select"] svg {fill:#e6ecff !important;}
+[data-baseweb="popover"], [data-baseweb="popover"] > div, [data-baseweb="menu"], ul[role="listbox"] {
+  background:#0d1430 !important;}
+[data-baseweb="popover"] li, [data-baseweb="popover"] li * {color:#e6ecff !important; background:transparent !important;}
+[data-baseweb="popover"] li:hover, [data-baseweb="popover"] li[aria-selected="true"] {background:#1b2a6b !important;}
+[data-testid="stAlert"] {background:#101733 !important; border:1px solid #2a3668; border-radius:12px;}
+[data-testid="stAlert"] * {color:#e6ecff !important;}
+[data-testid="stExpander"] {border:1px solid #1f2a55; border-radius:12px; background:#0b1128;}
+.waves-brand {display:flex; align-items:center; gap:14px; margin-bottom:.6rem;}
 .waves-logo {width:46px; height:46px;}
 .waves-title {font-size:2.6rem; font-weight:800; letter-spacing:.04em; line-height:1;
   background:linear-gradient(90deg,#22d3ee,#818cf8 55%,#f472b6); -webkit-background-clip:text;
   -webkit-text-fill-color:transparent;}
-.waves-tag {color:#8fa0d6; font-size:.85rem; letter-spacing:.25em; text-transform:uppercase; margin-top:4px;}
+.waves-tag {font-size:.85rem; letter-spacing:.25em; text-transform:uppercase; margin-top:4px;}
 /* nav pills */
 div[data-testid="stSegmentedControl"] button, div[data-testid="stButtonGroup"] button {
   border-radius:999px !important; padding:.45rem 1.2rem !important; font-weight:600;
   border:1px solid #2a3668 !important; background:#0d1430 !important;}
-div[data-testid="stSegmentedControl"] button[aria-checked="true"], div[data-testid="stButtonGroup"] button[kind*="Active"] {
-  background:linear-gradient(90deg,#0891b2,#6366f1) !important; border-color:transparent !important; color:white !important;}
-/* station list buttons */
-.stButton > button {border-radius:12px; border:1px solid #1f2a55; background:#0d1430; transition:all .15s;
-  text-align:left; justify-content:flex-start;}
+div[data-testid="stSegmentedControl"] button *, div[data-testid="stButtonGroup"] button * {color:#e6ecff !important;}
+div[data-testid="stSegmentedControl"] button[aria-checked="true"], div[data-testid="stButtonGroup"] button[aria-checked="true"],
+div[data-testid="stButtonGroup"] button[kind*="Active"] {
+  background:linear-gradient(90deg,#0891b2,#6366f1) !important; border-color:transparent !important;}
+/* buttons */
+.stButton > button, .stDownloadButton > button {border-radius:12px; border:1px solid #1f2a55; background:#0d1430;
+  transition:all .15s; text-align:left; justify-content:flex-start;}
+.stButton > button *, .stDownloadButton > button * {color:#e6ecff !important;}
 .stButton > button:hover {border-color:#22d3ee; transform:translateX(3px); background:#121b44;}
-/* cards */
-div[data-testid="stVerticalBlockBorderWrapper"] {border-radius:16px; border-color:#1f2a55 !important;
-  background:#0b1128aa; backdrop-filter: blur(6px);}
+div[data-testid="stVerticalBlockBorderWrapper"] {border-radius:16px; border-color:#1f2a55 !important;}
 img {border-radius:12px;}
 hr {border-color:#1f2a55 !important;}
-section[data-testid="stSidebar"] {background:#0a1026; border-right:1px solid #1f2a55;}
+section[data-testid="stSidebar"] {background:#0a1026 !important; border-right:1px solid #1f2a55;}
 </style>
 <div class="waves-brand">
   <svg class="waves-logo" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-width="5">
@@ -417,6 +438,12 @@ view = st.segmented_control("nav", ["Browse", "⭐ Favorites", "🕘 History"], 
                             label_visibility="collapsed") or "Browse"
 
 
+def reset_filters():
+    for k, v in {"f_sources": ["Radio Browser", "SomaFM"], "f_q": "", "f_genres": [], "f_country": "",
+                 "f_language": "", "f_codec": "", "f_bitrate": 0, "f_sort": "Most votes"}.items():
+        st.session_state[k] = v
+
+
 GENRE_PRESETS = ["rock", "pop", "jazz", "classical", "country", "hip hop", "electronic", "news", "talk", "oldies", "blues", "reggae"]
 
 with st.sidebar:
@@ -424,8 +451,11 @@ with st.sidebar:
     viz = st.selectbox("Visualizer", ["Bars", "Wave", "Circle"])
     st.divider()
     if view == "Browse":
-        sources = st.multiselect("Sources", ["Radio Browser", "SomaFM"], default=["Radio Browser", "SomaFM"])
-        q = st.text_input("Station name contains")
+        st.button("↺ Reset filters", on_click=reset_filters)
+        sources = st.multiselect("Sources", ["Radio Browser", "SomaFM"], default=["Radio Browser", "SomaFM"], key="f_sources")
+        if not sources:
+            sources = ["Radio Browser", "SomaFM"]  # nothing picked = search everywhere
+        q = st.text_input("Station name contains", key="f_q")
         try:
             countries = [""] + rb_countries()
             all_tags = rb_tags()
@@ -434,12 +464,12 @@ with st.sidebar:
             countries, all_tags, languages = [""], [], [""]
             st.warning(str(e))
         genres = st.multiselect("Genres (all must match)", sorted(set(GENRE_PRESETS + all_tags)),
-                                help="Pick several to narrow results, e.g. rock + classic.")
-        country = st.selectbox("Country", countries)
-        language = st.selectbox("Language", languages)
-        codec = st.selectbox("Format", ["", "MP3", "AAC", "AAC+", "OGG"], format_func=lambda x: x or "Any")
-        min_bitrate = st.select_slider("Minimum bitrate (kbps)", [0, 64, 96, 128, 192, 256], value=0)
-        sort = st.selectbox("Sort by", list(SORTS))
+                                help="Pick several to narrow results, e.g. rock + classic.", key="f_genres")
+        country = st.selectbox("Country", countries, key="f_country")
+        language = st.selectbox("Language", languages, key="f_language")
+        codec = st.selectbox("Format", ["", "MP3", "AAC", "AAC+", "OGG"], format_func=lambda x: x or "Any", key="f_codec")
+        min_bitrate = st.select_slider("Minimum bitrate (kbps)", [0, 64, 96, 128, 192, 256], value=0, key="f_bitrate")
+        sort = st.selectbox("Sort by", list(SORTS), key="f_sort")
         limit = st.slider("Max Radio Browser results", 10, 200, 50, 10)
     elif view == "🕘 History":
         hq = st.text_input("Search history (artist, song, station)")
@@ -512,7 +542,7 @@ if jump and fav_key(jump) not in {fav_key(x) for x in stations}:
     stations.insert(0, jump)
 
 if not stations:
-    st.info("No stations found. Adjust the filters in the sidebar." if view == "Browse"
+    st.info("No stations match these filters. Try removing a genre, country or language, or press ↺ Reset filters in the sidebar." if view == "Browse"
             else "No favorites yet. Browse stations and tap ☆ Save on one you like.")
     st.stop()
 
@@ -619,6 +649,8 @@ with right:
     st.button("⭐ Saved - click to remove" if is_fav else "☆ Save to favorites",
               on_click=toggle_fav, args=(station,), key="favbtn")
     components.html(player_html(station["stream"], station["name"], station["logo"], viz), height=250)
+    with st.expander("Player not working? Use the basic player"):
+        st.audio(station["stream"])
     if station.get("desc"):
         st.caption(station["desc"])
     if station["stream"].startswith("http://"):
