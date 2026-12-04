@@ -1,4 +1,4 @@
-"""Waves - retro US radio explorer + song search (Streamlit).
+"""Waves - US radio explorer + song search (Streamlit).
 
 Stations : Radio Browser (radio-browser.info) + SomaFM
 Now playing : ICY stream metadata / SomaFM songs API
@@ -20,7 +20,7 @@ from pathlib import Path
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="Waves", page_icon="🌊", layout="wide")
+st.set_page_config(page_title="Waves", page_icon="🌊", layout="wide", initial_sidebar_state="collapsed")
 
 UA = {"User-Agent": "PublicRadioExplorer/1.0 (streamlit hobby app)"}
 RB_MIRRORS = [
@@ -550,120 +550,131 @@ def youtube_find(query, key):
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Bungee&family=Space+Mono:wght@400;700&family=VT323&display=swap');
-:root {--wood:#1b110a; --panel:#2b1a0f; --panel2:#3a2414; --cream:#f3e4c1; --amber:#ffb000;
-       --orange:#ff6a1f; --teal:#3fb5a3; --red:#d9402a; --line:#5a3b22;}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+:root {--bg:#0a0e14; --surface:#121923; --surface2:#1a2330; --line:#263244; --text:#eaf1fb; --muted:#8b9bb4;
+       --accent:#38e8c6; --accent2:#6c8cff;}
 #MainMenu, footer {visibility:hidden;}
 header[data-testid="stHeader"] {background:transparent;}
-.stApp {background:
-   repeating-linear-gradient(90deg, #00000000 0 3px, #00000012 3px 4px),
-   linear-gradient(180deg,#24160d 0%, #1b110a 100%);}
-.block-container {padding-top: 3rem; max-width: 1400px;}
-/* fonts (not on span, so icon fonts keep working) */
-.stApp, .stApp p, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp button,
-.stApp input, .stApp textarea {font-family:'Space Mono', ui-monospace, monospace !important;}
-/* readable text everywhere */
+section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] {display:none !important;}
+.stApp {background: radial-gradient(900px 500px at 85% -10%, #38e8c618 0%, transparent 60%), var(--bg);}
+.block-container {padding: 1.4rem 1.2rem 4rem; max-width: 1200px;}
+/* text */
 .stApp, .stApp p, .stApp span, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
-[data-testid="stWidgetLabel"] *, [data-testid="stMarkdownContainer"] * {color:var(--cream);}
-.stApp h3, .stApp h4 {font-family:'Bungee', sans-serif !important; letter-spacing:.03em; font-weight:400;}
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {color:#c9a977 !important;}
-a {color:var(--amber) !important;}
+[data-testid="stWidgetLabel"] *, [data-testid="stMarkdownContainer"] * {color:var(--text);}
+.stApp, .stApp p, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp button,
+.stApp input, .stApp textarea {font-family:'Inter', system-ui, sans-serif !important;}
+.stApp h3 {font-weight:700; letter-spacing:-.01em;}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {color:var(--muted) !important;}
+a {color:var(--accent) !important;}
 /* brand */
-.waves-brand {display:flex; align-items:center; gap:16px; margin-bottom:.5rem;}
-.waves-logo {width:64px; height:64px;}
-.waves-title {font-family:'Bungee', sans-serif !important; font-size:3.2rem; line-height:1; letter-spacing:.06em;
-  color:var(--cream) !important; text-shadow:3px 3px 0 var(--orange), 6px 6px 0 var(--red);}
-.waves-tag {font-family:'VT323', monospace !important; font-size:1.4rem; letter-spacing:.2em; color:var(--amber) !important;
-  text-transform:uppercase; margin-top:8px;}
-.retro-stripe {height:14px; margin:10px 0 18px; border-radius:2px;
-  background:linear-gradient(180deg,#ffb000 0 25%, #ff6a1f 25% 50%, #d9402a 50% 75%, #7a2a1a 75% 100%);}
-/* inputs */
-[data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="base-input"], input, textarea {
-  background:var(--panel) !important; color:var(--cream) !important; border-color:var(--line) !important; border-radius:4px !important;}
-[data-baseweb="select"] *, [data-baseweb="input"] * {color:var(--cream) !important;}
-[data-baseweb="select"] svg {fill:var(--cream) !important;}
-[data-baseweb="popover"], [data-baseweb="popover"] > div, [data-baseweb="menu"], ul[role="listbox"] {background:var(--panel) !important;}
-[data-baseweb="popover"] li, [data-baseweb="popover"] li * {color:var(--cream) !important; background:transparent !important;}
-[data-baseweb="popover"] li:hover, [data-baseweb="popover"] li[aria-selected="true"] {background:var(--panel2) !important;}
-[data-baseweb="tag"] {background:var(--orange) !important;}
-[data-baseweb="tag"] * {color:#1b110a !important;}
-[data-testid="stAlert"] {background:var(--panel) !important; border:2px solid var(--line); border-radius:4px;}
-[data-testid="stAlert"] * {color:var(--cream) !important;}
-[data-testid="stExpander"] {border:2px solid var(--line); border-radius:4px; background:var(--panel);}
-/* nav: chunky push-buttons */
+.waves-brand {display:flex; align-items:center; gap:10px;}
+.waves-brand svg {width:34px; height:34px; flex:none;}
+.waves-word {font-size:1.7rem; font-weight:800; letter-spacing:-.03em; line-height:1;}
+.waves-word b {background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;}
+/* header row stays on one line, even on phones */
+div[data-testid="stHorizontalBlock"]:has(.waves-brand) {flex-wrap:nowrap !important; align-items:center;}
+div[data-testid="stHorizontalBlock"]:has(.waves-brand) > div {min-width:0 !important;}
+/* list rows (logo + text) stay side by side on phones */
+div[data-testid="stHorizontalBlock"]:has(.rowm) {flex-wrap:nowrap !important; gap:.7rem !important; align-items:center;}
+div[data-testid="stHorizontalBlock"]:has(.rowm) > div:first-child {flex:0 0 52px !important; min-width:52px !important; width:52px !important;}
+div[data-testid="stHorizontalBlock"]:has(.rowm) > div:last-child {flex:1 1 auto !important; min-width:0 !important;}
+.ph {width:48px; height:48px; border-radius:10px; background:var(--surface2); display:flex; align-items:center; justify-content:center; font-size:20px;}
+/* nav: full-width segmented pills */
+div[data-testid="stSegmentedControl"], div[data-testid="stButtonGroup"] {width:100%;}
+div[data-testid="stSegmentedControl"] > div, div[data-testid="stButtonGroup"] > div {width:100%; gap:6px;}
 div[data-testid="stSegmentedControl"] button, div[data-testid="stButtonGroup"] button {
-  border-radius:4px !important; padding:.55rem 1.4rem !important; font-weight:700; text-transform:uppercase; letter-spacing:.08em;
-  border:2px solid #0d0804 !important; background:linear-gradient(180deg,#58381f,#3a2414) !important; box-shadow:0 4px 0 #0d0804;}
-div[data-testid="stSegmentedControl"] button *, div[data-testid="stButtonGroup"] button * {color:var(--cream) !important;}
+  flex:1 1 0; min-height:46px; border-radius:14px !important; font-weight:600; justify-content:center;
+  border:1px solid var(--line) !important; background:var(--surface) !important;}
+div[data-testid="stSegmentedControl"] button *, div[data-testid="stButtonGroup"] button * {color:var(--text) !important;}
 div[data-testid="stSegmentedControl"] button[aria-checked="true"], div[data-testid="stButtonGroup"] button[aria-checked="true"],
 div[data-testid="stButtonGroup"] button[kind*="Active"] {
-  background:linear-gradient(180deg,#ffc933,#ff9a00) !important; box-shadow:0 1px 0 #0d0804, 0 0 18px #ffb00088; transform:translateY(3px);}
+  background:linear-gradient(135deg,var(--accent),#2bb8d9) !important; border-color:transparent !important;}
 div[data-testid="stSegmentedControl"] button[aria-checked="true"] *, div[data-testid="stButtonGroup"] button[aria-checked="true"] *,
-div[data-testid="stButtonGroup"] button[kind*="Active"] * {color:#1b110a !important;}
+div[data-testid="stButtonGroup"] button[kind*="Active"] * {color:#04201a !important;}
 /* buttons */
-.stButton > button, .stDownloadButton > button {border-radius:4px; border:2px solid #0d0804; background:linear-gradient(180deg,#4a2f1a,#33200f);
-  box-shadow:0 3px 0 #0d0804; text-align:left; justify-content:flex-start; transition:transform .08s, box-shadow .08s;}
-.stButton > button *, .stDownloadButton > button * {color:var(--cream) !important;}
-.stButton > button:hover {border-color:var(--amber); background:linear-gradient(180deg,#5a3a20,#3d2714);}
-.stButton > button:active {transform:translateY(3px); box-shadow:0 0 0 #0d0804;}
-div[data-testid="stVerticalBlockBorderWrapper"] {border-radius:6px; border:2px solid var(--line) !important; background:#22150c;}
+.stButton > button, .stDownloadButton > button, .stLinkButton > a {border-radius:12px; min-height:46px; border:1px solid var(--line);
+  background:var(--surface); text-align:left; justify-content:flex-start; transition:background .15s, border-color .15s;}
+.stButton > button *, .stDownloadButton > button *, .stLinkButton > a * {color:var(--text) !important;}
+.stButton > button:hover, .stLinkButton > a:hover {border-color:var(--accent); background:var(--surface2);}
+/* inputs */
+[data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="base-input"], input, textarea {
+  background:var(--surface) !important; color:var(--text) !important; border-color:var(--line) !important; border-radius:12px !important;}
+input, textarea {font-size:16px !important;}
+[data-baseweb="select"] *, [data-baseweb="input"] * {color:var(--text) !important;}
+[data-baseweb="select"] svg {fill:var(--text) !important;}
+[data-baseweb="popover"], [data-baseweb="popover"] > div, [data-baseweb="menu"], ul[role="listbox"] {background:var(--surface) !important;}
+[data-baseweb="popover"] li, [data-baseweb="popover"] li * {color:var(--text) !important; background:transparent !important;}
+[data-baseweb="popover"] li:hover, [data-baseweb="popover"] li[aria-selected="true"] {background:var(--surface2) !important;}
+[data-baseweb="tag"] {background:var(--accent2) !important;}
+[data-baseweb="tag"] * {color:#fff !important;}
+[data-testid="stAlert"] {background:var(--surface) !important; border:1px solid var(--line); border-radius:12px;}
+[data-testid="stAlert"] * {color:var(--text) !important;}
+[data-testid="stExpander"] {border:1px solid var(--line); border-radius:14px; background:var(--surface);}
+[data-testid="stPopoverBody"] {background:var(--surface) !important; border:1px solid var(--line);}
+div[data-testid="stVerticalBlockBorderWrapper"] {border-radius:16px; border-color:var(--line) !important;}
+img {border-radius:12px;}
 hr {border-color:var(--line) !important;}
-section[data-testid="stSidebar"] {background:linear-gradient(180deg,#2e1c10,#241509) !important; border-right:4px solid #0d0804;}
+/* phones and small tablets */
+@media (max-width: 760px) {
+  .block-container {padding: .9rem .7rem 4rem;}
+  .waves-word {font-size:1.45rem;}
+  .stApp h3 {font-size:1.25rem;}
+  div[data-testid="stSegmentedControl"] button, div[data-testid="stButtonGroup"] button {font-size:.82rem; padding:0 .3rem;}
+}
 </style>
+"""
+BRAND = """
 <div class="waves-brand">
-  <svg class="waves-logo" viewBox="0 0 64 64">
-    <line x1="18" y1="14" x2="40" y2="2" stroke="#f3e4c1" stroke-width="2.5" stroke-linecap="round"/>
-    <rect x="4" y="14" width="56" height="42" rx="7" fill="#ff6a1f" stroke="#0d0804" stroke-width="3"/>
-    <rect x="9" y="20" width="26" height="30" rx="4" fill="#3a2414" stroke="#0d0804" stroke-width="2"/>
-    <g stroke="#ffb000" stroke-width="2"><line x1="14" y1="27" x2="30" y2="27"/><line x1="14" y1="33" x2="30" y2="33"/><line x1="14" y1="39" x2="30" y2="39"/><line x1="14" y1="45" x2="30" y2="45"/></g>
-    <circle cx="47" cy="29" r="7" fill="#f3e4c1" stroke="#0d0804" stroke-width="2"/><line x1="47" y1="29" x2="47" y2="24" stroke="#0d0804" stroke-width="2"/>
-    <circle cx="47" cy="45" r="4" fill="#ffb000" stroke="#0d0804" stroke-width="2"/>
+  <svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-width="6">
+    <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#38e8c6"/><stop offset="1" stop-color="#6c8cff"/></linearGradient></defs>
+    <path d="M6 20c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)"/>
+    <path d="M6 34c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)" opacity=".7"/>
+    <path d="M6 48c8-10 14 10 26 0s18 10 26 0" stroke="url(#g)" opacity=".4"/>
   </svg>
-  <div><div class="waves-title">WAVES</div><div class="waves-tag">★ american radio, coast to coast ★</div></div>
+  <div class="waves-word"><b>waves</b></div>
 </div>
-<div class="retro-stripe"></div>
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
 
-def safe_img(container, url, width):
+def safe_img(container, url, width, marker=False):
     """Let the browser load the image, so a dead logo URL can't crash the app."""
+    mk = '<span class="rowm"></span>' if marker else ""
     if not url or not url.startswith(("http://", "https://")):
+        if width:
+            container.markdown(f'{mk}<div class="ph" style="width:{width}px;height:{width}px">📻</div>', unsafe_allow_html=True)
         return
     w = f"{width}px" if width else "100%"
+    h = f"height:{width}px;" if width else ""
     container.markdown(
-        f'<img src="{html.escape(url, quote=True)}" referrerpolicy="no-referrer" loading="lazy" '
-        f'style="width:{w};max-width:100%;border-radius:4px;border:2px solid #0d0804;object-fit:cover" alt="">',
+        f'{mk}<img src="{html.escape(url, quote=True)}" referrerpolicy="no-referrer" loading="lazy" '
+        f'style="width:{w};{h}max-width:100%;border-radius:10px;object-fit:cover" alt="">',
         unsafe_allow_html=True)
 
 
-def player_html(stream, name, logo, style):
-    """Retro receiver-style audio player with an animated visualizer (runs in an iframe)."""
+def player_html(stream, name, style):
+    """Radio player with an animated equalizer / tuner display (runs in an iframe)."""
     return """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=VT323&display=swap');
-body{margin:0;background:transparent}
-#rx{font-family:'Space Mono',monospace;color:#f3e4c1;padding:14px;border-radius:8px;border:3px solid #0d0804;
-  background:repeating-linear-gradient(90deg,#00000000 0 5px,#0000001a 5px 6px),linear-gradient(180deg,#5a3a20,#3a2414);
-  box-shadow:inset 0 0 0 2px #7b5230, 0 6px 0 #0d0804}
-#top{display:flex;align-items:center;gap:14px;margin-bottom:12px}
-#pp{flex:none;width:62px;height:62px;border-radius:50%;border:3px solid #0d0804;cursor:pointer;font-size:22px;color:#2b1a0f;
-  background:radial-gradient(circle at 35% 30%,#ffe9a8,#d9a441 55%,#8a5a1a);box-shadow:0 4px 0 #0d0804, inset 0 -3px 6px #00000055}
-#pp:active{transform:translateY(3px);box-shadow:0 1px 0 #0d0804}
-#disp{flex:1;min-width:0;background:#120a05;border:3px solid #0d0804;border-radius:6px;padding:6px 12px;
-  box-shadow:inset 0 0 14px #000, inset 0 0 0 1px #3a2414}
-#st{font-family:'VT323',monospace;font-size:30px;line-height:1.05;color:#ffb000;text-shadow:0 0 8px #ff9a0099;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#sub{font-family:'VT323',monospace;font-size:19px;color:#c9a977;letter-spacing:.12em;text-transform:uppercase}
-#volbox{flex:none;text-align:center;font-size:11px;letter-spacing:.15em;color:#f3e4c1}
-#vol{width:100px;accent-color:#ffb000}
-canvas{display:block;width:100%;height:170px;border-radius:6px;border:3px solid #0d0804;box-shadow:inset 0 0 12px #000}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap');
+body{margin:0;background:transparent;font-family:Inter,system-ui,sans-serif}
+#c{color:#eaf1fb;background:#121923;border:1px solid #263244;border-radius:18px;padding:14px}
+#top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+#pp{flex:none;width:58px;height:58px;border-radius:50%;border:0;cursor:pointer;font-size:22px;color:#04201a;
+  background:linear-gradient(135deg,#38e8c6,#2bb8d9);box-shadow:0 0 22px #38e8c655}
+#pp:active{transform:scale(.95)}
+#meta{flex:1;min-width:0}
+#st{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub{font-size:13px;color:#8b9bb4;margin-top:2px}
+#vol{width:90px;accent-color:#38e8c6}
+canvas{display:block;width:100%;height:170px;border-radius:12px;background:#0a0e14}
 </style>
-<div id="rx">
+<div id="c">
  <div id="top">
   <button id="pp" aria-label="play">▶</button>
-  <div id="disp"><div id="st">__NAME__</div><div id="sub">Press play to tune in</div></div>
-  <div id="volbox">VOL<br><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></div>
+  <div id="meta"><div id="st">__NAME__</div><div id="sub">Tap play to listen</div></div>
+  <input id="vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="volume">
  </div>
  <canvas id="cv"></canvas>
  <audio id="au" preload="none" src="__STREAM__"></audio>
@@ -671,50 +682,84 @@ canvas{display:block;width:100%;height:170px;border-radius:6px;border:3px solid 
 <script>
 const au=document.getElementById('au'),pp=document.getElementById('pp'),cv=document.getElementById('cv'),
       sub=document.getElementById('sub'),vol=document.getElementById('vol'),ctx=cv.getContext('2d');
-const STYLE="__STYLE__"; let amp=0,target=0,t=0,N=24,lv=new Array(N).fill(0),vl=0,vr=0;
+const STYLE="__STYLE__",NAME="__NAME__";
+let amp=0,target=0,t=0,mode='idle',N=26,lv=new Array(N).fill(0),pk=new Array(N).fill(0),pkv=new Array(N).fill(0);
+let h=0;for(const ch of NAME)h=(h*31+ch.charCodeAt(0))>>>0;
+const FREQ=88+(h%200)/10; let nx=(FREQ-88)/20;
 function fit(){const r=window.devicePixelRatio||1;cv.width=cv.clientWidth*r;cv.height=cv.clientHeight*r;ctx.setTransform(r,0,0,r,0,0);}
-fit(); addEventListener('resize',fit);
-au.volume=.8; vol.oninput=()=>au.volume=vol.value;
-pp.onclick=()=>{ if(au.paused){sub.textContent='Tuning…';au.play().catch(e=>sub.textContent='Cannot play ('+e.name+')');}
-                 else{au.pause();} };
-au.onplaying=()=>{pp.textContent='❚❚';sub.textContent='● On air';target=1};
-au.onpause=()=>{pp.textContent='▶';sub.textContent='Paused';target=0};
-au.onwaiting=()=>{sub.textContent='Buffering…'};
-au.onerror=()=>{sub.textContent='Stream unavailable - try another';target=0;pp.textContent='▶'};
-function scan(w,h){ctx.fillStyle='rgba(0,0,0,.18)';for(let y=0;y<h;y+=3)ctx.fillRect(0,y,w,1);}
-function levels(){for(let i=0;i<N;i++){const v=(Math.sin(t*2.1+i*.45)+Math.sin(t*1.3+i*.21+1.7)+Math.sin(t*3.1+i*.9)*.6+2.6)/5.2;
-  const beat=.65+.35*Math.max(0,Math.sin(t*2.6)); lv[i]+=((.04+v*beat*amp)-lv[i])*.3;}}
-function leds(w,h){ctx.fillStyle='#0d0805';ctx.fillRect(0,0,w,h);const segs=14,sh=h/segs,cw=w/N;
-  for(let i=0;i<N;i++){const lit=Math.round(lv[i]*segs);
-    for(let j=0;j<segs;j++){const y=h-(j+1)*sh,f=j/segs;const c=f<.6?'93,255,122':f<.85?'255,210,63':'255,77,46';
-      const on=j<lit;ctx.fillStyle=`rgba(${c},${on?1:.1})`;ctx.shadowColor=on?`rgb(${c})`:'transparent';ctx.shadowBlur=on?8:0;
-      ctx.fillRect(i*cw+2,y+2,cw-4,sh-3);}}ctx.shadowBlur=0;}
-function meter(x,y,w,h,val,label){ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
-  const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#fff1c9');g.addColorStop(1,'#e8c986');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
-  const cx=x+w/2,cy=y+h*1.12,R=h*.95;
-  for(let k=0;k<=10;k++){const a=Math.PI*(1.25+.5*k/10),r1=R*.8,r2=R*(k%5==0?.7:.74);
-    ctx.strokeStyle=k>=7?'#c0301c':'#2b1a0f';ctx.lineWidth=k%5==0?3:1.5;ctx.beginPath();
-    ctx.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1);ctx.lineTo(cx+Math.cos(a)*r2,cy+Math.sin(a)*r2);ctx.stroke();}
-  ctx.strokeStyle='#c0301c';ctx.lineWidth=4;ctx.beginPath();ctx.arc(cx,cy,R*.84,Math.PI*(1.25+.35),Math.PI*1.75);ctx.stroke();
-  ctx.fillStyle='#2b1a0f';ctx.font='bold 13px Space Mono';ctx.textAlign='center';ctx.fillText('VU  '+label,cx,y+h*.78);
-  const a=Math.PI*(1.25+.5*val);ctx.strokeStyle='#1b110a';ctx.lineWidth=2.5;ctx.beginPath();
-  ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*R*.88,cy+Math.sin(a)*R*.88);ctx.stroke();ctx.restore();
-  ctx.strokeStyle='#0d0804';ctx.lineWidth=3;ctx.strokeRect(x,y,w,h);}
-function vu(w,h){ctx.fillStyle='#120a05';ctx.fillRect(0,0,w,h);
-  const lo=(lv[1]+lv[3]+lv[5])/3,hi=(lv[14]+lv[17]+lv[20])/3;
-  vl+=((.06+lo*1.5)-vl)*.18;vr+=((.06+hi*1.5)-vr)*.18;const pad=10,mw=(w-pad*3)/2;
-  meter(pad,pad,mw,h-pad*2,Math.min(1,vl),'L');meter(pad*2+mw,pad,mw,h-pad*2,Math.min(1,vr),'R');}
-function scope(w,h){ctx.fillStyle='#04100a';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#0f3a1f';ctx.lineWidth=1;
-  for(let x=0;x<=w;x+=w/10){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
-  for(let y=0;y<=h;y+=h/6){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
-  ctx.strokeStyle='#5dff7a';ctx.shadowColor='#5dff7a';ctx.shadowBlur=12;ctx.lineWidth=2.5;ctx.beginPath();
-  for(let x=0;x<=w;x+=3){const p=x/w,y=h/2+(Math.sin(p*14+t*6)*.5+Math.sin(p*5-t*3)*.35+Math.sin(p*31+t*9)*.15)*h*.38*amp
-        +(Math.random()-.5)*(2+amp*3);x?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.stroke();ctx.shadowBlur=0;}
-function draw(){t+=.035;amp+=(target-amp)*.06;const w=cv.clientWidth,h=cv.clientHeight;ctx.clearRect(0,0,w,h);levels();
-  if(STYLE==='VU Meters')vu(w,h);else if(STYLE==='Scope')scope(w,h);else leds(w,h);
-  scan(w,h);requestAnimationFrame(draw);}
+fit();addEventListener('resize',fit);
+au.volume=.8;vol.oninput=()=>au.volume=vol.value;
+pp.onclick=()=>{if(au.paused){sub.textContent='Tuning in…';mode='seek';au.play().catch(e=>{sub.textContent='Cannot play ('+e.name+')';mode='idle'});}else{au.pause();}};
+au.onplaying=()=>{pp.textContent='❚❚';sub.textContent='● Live';target=1;mode='lock'};
+au.onpause=()=>{pp.textContent='▶';sub.textContent='Paused';target=0;mode='idle'};
+au.onwaiting=()=>{sub.textContent='Buffering…';mode='seek'};
+au.onerror=()=>{sub.textContent='Stream unavailable. Try another station.';target=0;mode='idle';pp.textContent='▶'};
+function levels(){for(let i=0;i<N;i++){const tilt=1-.55*i/N;
+  const v=(Math.sin(t*2.1+i*.5)+Math.sin(t*1.3+i*.23+1.7)+Math.sin(t*3.1+i*.9)*.6+2.6)/5.2;
+  const beat=.6+.4*Math.max(0,Math.sin(t*2.6+(i<6?0:1.3)));
+  lv[i]+=((.03+v*beat*tilt*amp)-lv[i])*.3;
+  if(lv[i]>=pk[i]){pk[i]=lv[i];pkv[i]=0}else{pkv[i]+=.0007;pk[i]=Math.max(lv[i],pk[i]-pkv[i])}}}
+function eq(w,h){const L=30,B=22,T=8,R=6,pw=w-L-R,ph=h-B-T,bw=pw/N;
+  ctx.font='10px Inter';ctx.textAlign='right';ctx.fillStyle='#5d6e88';ctx.strokeStyle='#1c2635';ctx.lineWidth=1;
+  [['0',0],['-6',.25],['-12',.5],['-24',.75]].forEach(([l,p])=>{const y=T+p*ph;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(w-R,y);ctx.stroke();ctx.fillText(l,L-5,y+3)});
+  const g=ctx.createLinearGradient(0,T,0,T+ph);g.addColorStop(0,'#ff6b6b');g.addColorStop(.25,'#ffd166');g.addColorStop(.55,'#38e8c6');g.addColorStop(1,'#2b7de9');
+  ctx.textAlign='center';
+  for(let i=0;i<N;i++){const x=L+i*bw+2,bh=Math.max(3,lv[i]*ph);ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(x,T+ph-bh,bw-4,bh,3);ctx.fill();
+    const py=T+ph-pk[i]*ph-4;ctx.fillStyle='#eaf1fb';ctx.fillRect(x,py,bw-4,2);}
+  ctx.fillStyle='#5d6e88';[[1,'60'],[5,'150'],[9,'400'],[13,'1k'],[17,'2.4k'],[21,'6k'],[25,'16k']].forEach(([i,l])=>ctx.fillText(l,L+i*bw+bw/2,h-6));}
+function tuner(w,h){const pad=22,sx=pad,ex=w-pad,sy=h*.62;
+  const tgt=mode==='seek'?.5+Math.sin(t*1.6)*.42:(mode==='lock'?(FREQ-88)/20+(Math.sin(t*5)*.0015):nx);
+  nx+=(tgt-nx)*(mode==='seek'?.12:.06);
+  ctx.fillStyle='#8b9bb4';ctx.font='600 11px Inter';ctx.textAlign='center';
+  for(let k=0;k<=40;k++){const x=sx+(ex-sx)*k/40,major=k%4==0;ctx.strokeStyle=major?'#8b9bb4':'#3a4a63';ctx.lineWidth=major?2:1;
+    ctx.beginPath();ctx.moveTo(x,sy);ctx.lineTo(x,sy+(major?18:9));ctx.stroke();if(major)ctx.fillText(88+k/2,x,sy+34);}
+  ctx.strokeStyle='#3a4a63';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,sy);ctx.stroke();
+  const f=88+nx*20;ctx.textAlign='left';ctx.fillStyle=mode==='lock'?'#38e8c6':'#eaf1fb';ctx.font='700 38px Inter';
+  ctx.shadowColor='#38e8c6';ctx.shadowBlur=mode==='lock'?14:0;ctx.fillText(f.toFixed(1),pad,h*.4);ctx.shadowBlur=0;
+  ctx.font='600 13px Inter';ctx.fillStyle='#8b9bb4';ctx.fillText('FM  MHz',pad+92,h*.4);
+  const nxp=sx+(ex-sx)*nx;ctx.strokeStyle='#ff5a4e';ctx.shadowColor='#ff5a4e';ctx.shadowBlur=10;ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(nxp,sy-34);ctx.lineTo(nxp,sy+22);ctx.stroke();ctx.shadowBlur=0;
+  const lvl=Math.round(((lv[2]+lv[6]+lv[10]+lv[14])/4)*1.6*5*amp+(mode==='lock'?2:0));
+  for(let i=0;i<5;i++){ctx.fillStyle=i<Math.min(5,lvl)?'#38e8c6':'#1c2635';ctx.fillRect(w-pad-62+i*13,h*.4-6-i*5,9,6+i*5);}
+  ctx.fillStyle='#8b9bb4';ctx.font='600 10px Inter';ctx.textAlign='right';ctx.fillText(mode==='lock'?'STEREO · LOCKED':mode==='seek'?'SEEKING…':'STANDBY',w-pad,h*.4+16);}
+function draw(){t+=.035;amp+=(target-amp)*.06;const w=cv.clientWidth,hh=cv.clientHeight;ctx.clearRect(0,0,w,hh);levels();
+  if(STYLE==='Tuner')tuner(w,hh);else eq(w,hh);requestAnimationFrame(draw);}
 draw();
-</script>""".replace("__STREAM__", stream.replace(chr(34), "%22")).replace("__NAME__", name.replace("<", "&lt;")).replace("__STYLE__", style)
+</script>""".replace("__STREAM__", stream.replace(chr(34), "%22")).replace("__NAME__", name.replace("<", "&lt;").replace(chr(34), "")).replace("__STYLE__", style)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def audius_search(q):
+    """Audius: free, full-length tracks from independent artists (no key needed)."""
+    r = requests.get("https://api.audius.co/v1/tracks/search", headers=UA, timeout=10,
+                     params={"query": q, "app_name": "waves", "limit": 25})
+    r.raise_for_status()
+    out = []
+    for x in r.json().get("data", []):
+        if x.get("is_streamable") is False:
+            continue
+        out.append({"id": str(x["id"]), "title": x["title"], "artist": (x.get("user") or {}).get("name", ""),
+                    "album": None, "year": (x.get("release_date") or x.get("created_at") or "")[:4],
+                    "genre": x.get("genre"), "art": (x.get("artwork") or {}).get("480x480", ""),
+                    "stream": f"https://api.audius.co/v1/tracks/{x['id']}/stream?app_name=waves",
+                    "link": "https://audius.co" + (x.get("permalink") or "")})
+    return out
+
+
+NAV = ["📻 Radio", "🎵 Songs", "⭐ Saved", "🕘 History"]
+GENRE_PRESETS = ["rock", "pop", "jazz", "classical", "country", "hip hop", "electronic", "news", "talk", "oldies", "blues", "reggae"]
+
+
+def reset_filters():
+    for k, v in {"f_sources": ["Radio Browser", "SomaFM"], "f_q": "", "f_genres": [], "f_state": "",
+                 "f_language": "", "f_codec": "", "f_bitrate": 0, "f_sort": "Most votes"}.items():
+        st.session_state[k] = v
+
+
+def tune_in(station):
+    st.session_state["pick"] = fav_key(station)
+    st.session_state["jump"] = station
+    st.session_state["nav"] = NAV[0]
 
 
 # ───────────────────────── Sign-in gate ─────────────────────────
@@ -733,7 +778,8 @@ if "user" not in st.session_state and not st.session_state.get("guest"):
 if "user" not in st.session_state and not st.session_state.get("guest"):
     _, mid, _ = st.columns([1, 2, 1])
     with mid:
-        st.markdown("### 🔐 Tune in")
+        st.markdown(BRAND, unsafe_allow_html=True)
+        st.markdown("### Sign in to save your stations")
         tab_in, tab_new = st.tabs(["Sign in", "Create account"])
         with tab_in:
             with st.form("login"):
@@ -766,174 +812,157 @@ if "user" not in st.session_state and not st.session_state.get("guest"):
                         name, _ = check_login(u2, p1)
                         start_session(STORE.get(name), remember2)
                         st.rerun()
-        if st.button("Continue as guest (favorites won't be saved)", use_container_width=True):
+        if st.button("Continue as guest (nothing is saved)", use_container_width=True):
             st.session_state["guest"] = True
             st.rerun()
         st.caption("Storage: " + ("Supabase database (permanent)." if STORE.mode == "supabase" else
                    "local file. Fine on your own computer; on Streamlit Cloud it resets when the app restarts."))
     st.stop()
 
-view = st.segmented_control("nav", ["Browse", "🎵 Songs", "⭐ Favorites", "🕘 History"], default="Browse",
-                            label_visibility="collapsed") or "Browse"
+# ───────────────────────── Header + top navigation ─────────────────────────
+hc1, hc2 = st.columns([5, 1])
+with hc1:
+    st.markdown(BRAND, unsafe_allow_html=True)
+with hc2:
+    with st.popover("👤", use_container_width=True):
+        if st.session_state.get("user"):
+            st.markdown(f"Signed in as **{st.session_state['user']}**")
+            st.button("Sign out", on_click=sign_out, key="signout")
+            if st.session_state.get("persist_err"):
+                st.warning("Couldn't save to your account: " + st.session_state["persist_err"][:120])
+        else:
+            st.caption("Guest mode: favorites and history last only for this visit.")
+            st.button("Sign in / create account", on_click=leave_guest, key="signin")
 
+nav = st.segmented_control("nav", NAV, default=NAV[0], key="nav", label_visibility="collapsed") or NAV[0]
+st.write("")
 
-def reset_filters():
-    for k, v in {"f_sources": ["Radio Browser", "SomaFM"], "f_q": "", "f_genres": [], "f_state": "",
-                 "f_language": "", "f_codec": "", "f_bitrate": 0, "f_sort": "Most votes"}.items():
-        st.session_state[k] = v
-
-
-GENRE_PRESETS = ["rock", "pop", "jazz", "classical", "country", "hip hop", "electronic", "news", "talk", "oldies", "blues", "reggae"]
-
-with st.sidebar:
-    if st.session_state.get("user"):
-        st.markdown(f"**👤 {st.session_state['user']}**")
-        st.button("Sign out", on_click=sign_out)
-        if st.session_state.get("persist_err"):
-            st.warning("Couldn't save to your account: " + st.session_state["persist_err"][:120])
-        st.divider()
-    else:
-        st.caption("Guest mode: favorites and history last only for this visit.")
-        st.button("Sign in / create account", on_click=leave_guest)
-        st.divider()
-    st.markdown("### 📻 Filters")
-    viz = st.selectbox("Visualizer", ["LED Bars", "VU Meters", "Scope"])
-    st.divider()
-    if view == "Browse":
-        st.button("↺ Reset filters", on_click=reset_filters)
-        sources = st.multiselect("Sources", ["Radio Browser", "SomaFM"], default=["Radio Browser", "SomaFM"], key="f_sources")
-        if not sources:
-            sources = ["Radio Browser", "SomaFM"]  # nothing picked = search everywhere
-        q = st.text_input("Station name contains", key="f_q")
+# ───────────────────────── Songs ─────────────────────────
+if nav == NAV[1]:
+    src = st.segmented_control("Source", ["Popular songs", "Indie (free, full tracks)"], default="Popular songs",
+                               key="song_src", label_visibility="collapsed") or "Popular songs"
+    sq = st.text_input("Search", key="song_q", placeholder="Search a song or artist", label_visibility="collapsed")
+    indie = src.startswith("Indie")
+    results = []
+    if sq.strip():
         try:
-            all_tags = rb_tags()
-            languages = [""] + rb_languages()
+            results = audius_search(sq.strip()) if indie else song_search(sq.strip())
         except Exception as e:
-            all_tags, languages = [], [""]
-            st.warning(str(e))
-        genres = st.multiselect("Genres (all must match)", sorted(set(GENRE_PRESETS + all_tags)),
-                                help="Pick several to narrow results, e.g. rock + classic.", key="f_genres")
-        state = st.selectbox("State", [""] + US_STATES, format_func=lambda x: x or "All states", key="f_state")
-        language = st.selectbox("Language", languages, key="f_language")
-        codec = st.selectbox("Format", ["", "MP3", "AAC", "AAC+", "OGG"], format_func=lambda x: x or "Any", key="f_codec")
-        min_bitrate = st.select_slider("Minimum bitrate (kbps)", [0, 64, 96, 128, 192, 256], value=0, key="f_bitrate")
-        sort = st.selectbox("Sort by", list(SORTS), key="f_sort")
-        limit = st.slider("Max Radio Browser results", 10, 200, 50, 10)
-    elif view == "🎵 Songs":
-        st.caption("Search any song or artist. You get a 30-second preview from iTunes, plus the full song on YouTube.")
-        if not youtube_key():
-            st.caption("To play full songs inside Waves, add a free YouTube API key to Secrets (see setup notes).")
-    elif view == "🕘 History":
-        hq = st.text_input("Search history (artist, song, station)")
-        st.caption(f"{len(st.session_state['history'])} songs logged (last {HIST_MAX} kept)")
-        if st.session_state["history"]:
-            buf = io.StringIO()
-            w = csv.writer(buf)
-            w.writerow(["time", "artist", "title", "album", "year", "station"])
-            for e in st.session_state["history"]:
-                w.writerow([e["time"], e["artist"], e["title"], e.get("album") or "", e.get("year") or "", e["station"]["name"]])
-            st.download_button("Download CSV", buf.getvalue(), "radio_history.csv", "text/csv")
-            if st.button("Clear history"):
-                st.session_state["history"] = []
-                save_history([])
-                st.rerun()
-    else:
-        q = st.text_input("Search favorites")
-        genres = st.multiselect("Genres", sorted({t.strip().lower() for f in st.session_state["favs"].values()
-                                                  for t in f.get("tags", "").split(",") if t.strip()}))
-        st.caption(f"{len(st.session_state['favs'])} saved")
-
-if view == "🎵 Songs":
-    st.subheader("Song search")
-    sq = st.text_input("Search for a song or artist", key="song_q", placeholder="e.g. Fleetwood Mac Dreams")
-    try:
-        results = song_search(sq.strip()) if sq.strip() else []
-    except Exception as e:
-        results = []
-        st.error(f"Song search failed: {e}")
-    if sq.strip() and not results:
-        st.info("No playable results. Try a different search.")
+            st.error(f"Song search failed: {e}")
+        if not results:
+            st.info("No playable results. Try a different search.")
     sel = st.session_state.get("song")
     if results and (not sel or sel["id"] not in {x["id"] for x in results}):
         sel = results[0]
         st.session_state["song"] = sel
     if results:
-        lc, rc = st.columns([3, 2], gap="large")
+        pc, lc = st.columns([3, 2], gap="large")  # player first, so phones see it before the list
         with lc:
-            with st.container(height=620):
+            with st.container(height=520):
                 for x in results:
                     c1, c2 = st.columns([1, 6])
-                    safe_img(c1, x["art"], 48)
-                    mark = "▶ " if sel and x["id"] == sel["id"] else ""
-                    if c2.button(f"{mark}{x['title']} - {x['artist']}", key=f"sg{x['id']}", use_container_width=True):
+                    safe_img(c1, x["art"], 48, marker=True)
+                    mark = "▶ " if x["id"] == sel["id"] else ""
+                    if c2.button(f"{mark}{x['title']} · {x['artist']}", key=f"sg{x['id']}", use_container_width=True):
                         st.session_state["song"] = x
-                        st.session_state.pop("yt", None)
                         st.rerun()
-        with rc:
-            safe_img(st, sel["art"], None)
-            st.markdown(f"### {sel['title']}")
-            st.markdown(f"**{sel['artist']}**")
-            st.markdown(" · ".join(v for v in [sel.get("album"), sel.get("year"), sel.get("genre")] if v))
-            st.audio(sel["preview"])
-            st.caption("30-second preview via iTunes.")
-            q_yt = f"{sel['artist']} {sel['title']}"
-            key = youtube_key()
-            if key:
-                if st.button("▶ Play full song (YouTube)", key="ytbtn"):
+        with pc:
+            sc1, sc2 = st.columns([1, 2])
+            with sc1:
+                safe_img(st, sel["art"], None)
+            with sc2:
+                st.markdown(f"### {sel['title']}")
+                st.markdown(f"**{sel['artist']}**")
+                st.caption(" · ".join(v for v in [sel.get("album"), sel.get("year"), sel.get("genre")] if v))
+            if indie:
+                st.audio(sel["stream"])
+                st.caption("Full track via Audius.")
+            else:
+                key = youtube_key()
+                vid = None
+                if key:
                     try:
-                        st.session_state["yt"] = (sel["id"], youtube_find(q_yt, key))
+                        vid = youtube_find(f"{sel['artist']} {sel['title']}", key)
                     except Exception as e:
-                        st.error(f"YouTube search failed: {e}")
-                yt = st.session_state.get("yt")
-                if yt and yt[0] == sel["id"]:
-                    if yt[1]:
-                        components.html(
-                            f'<iframe width="100%" height="300" src="https://www.youtube.com/embed/{yt[1][0]}?autoplay=1" '
-                            f'allow="autoplay; encrypted-media" allowfullscreen '
-                            f'style="border:3px solid #0d0804;border-radius:6px"></iframe>', height=315)
-                        st.caption(yt[1][1])
-                    else:
-                        st.info("No embeddable video found.")
-            st.link_button("Search on YouTube ↗", "https://www.youtube.com/results?search_query=" + requests.utils.quote(q_yt))
+                        st.warning(f"YouTube search failed ({str(e)[:80]}). Showing the 30-second preview instead.")
+                if vid:
+                    st.video(f"https://www.youtube.com/watch?v={vid[0]}")
+                    st.caption(f"Full song via YouTube: {vid[1]}")
+                else:
+                    st.audio(sel["preview"])
+                    st.caption("30-second preview via iTunes." + ("" if key else " Add a YouTube API key in Secrets to play the full song here."))
+                st.link_button("Open on YouTube ↗", "https://www.youtube.com/results?search_query="
+                               + requests.utils.quote(f"{sel['artist']} {sel['title']}"))
             if sel.get("link"):
-                st.link_button("Open in Apple Music ↗", sel["link"])
+                st.link_button("More details ↗", sel["link"])
         st.divider()
         render_about(sel["artist"], musicbrainz_info(sel["artist"], sel["title"]))
     st.stop()
 
-if view == "🕘 History":
-    st.subheader("Recently played songs")
-    items = st.session_state["history"]
-    if hq:
-        items = [e for e in items if hq.lower() in f"{e['artist']} {e['title']} {e['station']['name']}".lower()]
+# ───────────────────────── History ─────────────────────────
+if nav == NAV[3]:
+    st.subheader("Recently played")
+    hq = st.text_input("Search history", placeholder="Search artist, song or station", label_visibility="collapsed")
+    hist = st.session_state["history"]
+    items = [e for e in hist if hq.lower() in f"{e['artist']} {e['title']} {e['station']['name']}".lower()] if hq else hist
     if not items:
         st.info("Nothing here yet. Songs are logged while a station is playing and the app is open.")
     for n, e in enumerate(items):
-        c1, c2, c3 = st.columns([1, 6, 2])
-        if e.get("art"):
-            safe_img(c1, e["art"], 64)
-        c2.markdown(f"**{e['title']}** · {e['artist']}  \n"
-                    f"{' · '.join(x for x in [e.get('album'), e.get('year')] if x)}  \n"
-                    f"_{e['station']['name']} · {e['time']}_")
-        if c3.button("▶ Tune in", key=f"h{n}"):
-            st.session_state["pick"] = fav_key(e["station"])
-            st.session_state["jump"] = e["station"]
-            st.toast("Switch the view to Browse or Favorites to play it.")
+        c1, c2 = st.columns([1, 6])
+        safe_img(c1, e.get("art"), 48, marker=True)
+        with c2:
+            st.markdown(f"**{e['title']}** · {e['artist']}")
+            st.caption(" · ".join(x for x in [e['station']['name'], e['time']] if x))
+            st.button("▶ Tune in", key=f"h{n}", on_click=tune_in, args=(e["station"],))
+    if hist:
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["time", "artist", "title", "album", "year", "station"])
+        for e in hist:
+            w.writerow([e["time"], e["artist"], e["title"], e.get("album") or "", e.get("year") or "", e["station"]["name"]])
+        d1, d2 = st.columns(2)
+        d1.download_button("Download CSV", buf.getvalue(), "radio_history.csv", "text/csv", use_container_width=True)
+        if d2.button("Clear history", use_container_width=True):
+            st.session_state["history"] = []
+            save_history([])
+            st.rerun()
     st.stop()
 
+# ───────────────────────── Radio + Saved: pick the station list ─────────────────────────
 stations = []
-if view == "⭐ Favorites":
+if nav == NAV[2]:
+    st.subheader("Saved stations")
+    q = st.text_input("Search saved", placeholder="Search your saved stations", label_visibility="collapsed")
     stations = list(st.session_state["favs"].values())
     if q:
         stations = [s for s in stations if q.lower() in s["name"].lower()]
-    if genres:
-        stations = [s for s in stations if all(g in s.get("tags", "").lower() for g in genres)]
 else:
+    q = st.text_input("Search stations", key="f_q", placeholder="Search US radio stations", label_visibility="collapsed")
+    try:
+        all_tags, languages = rb_tags(), [""] + rb_languages()
+    except Exception as e:
+        all_tags, languages = [], [""]
+        st.warning(str(e))
+    with st.expander("🎚 Filters"):
+        genres = st.multiselect("Genres (all must match)", sorted(set(GENRE_PRESETS + all_tags)), key="f_genres")
+        f1, f2 = st.columns(2)
+        with f1:
+            state = st.selectbox("State", [""] + US_STATES, format_func=lambda x: x or "All states", key="f_state")
+            codec = st.selectbox("Format", ["", "MP3", "AAC", "AAC+", "OGG"], format_func=lambda x: x or "Any", key="f_codec")
+            sort = st.selectbox("Sort by", list(SORTS), key="f_sort")
+        with f2:
+            language = st.selectbox("Language", languages, key="f_language")
+            min_bitrate = st.select_slider("Min bitrate (kbps)", [0, 64, 96, 128, 192, 256], value=0, key="f_bitrate")
+            sources = st.multiselect("Sources", ["Radio Browser", "SomaFM"], default=["Radio Browser", "SomaFM"], key="f_sources")
+        limit = st.slider("Max results", 10, 200, 50, 10)
+        st.button("↺ Reset filters", on_click=reset_filters)
+    if not sources:
+        sources = ["Radio Browser", "SomaFM"]
     try:
         if "Radio Browser" in sources:
             stations += rb_search(q, state, tuple(genres), language, codec, min_bitrate, sort, limit)
     except Exception as e:
-        st.sidebar.error(f"Radio Browser: {e}")
+        st.error(f"Radio Browser: {e}")
     try:
         if "SomaFM" in sources and not language and not state:
             soma = somafm_stations()
@@ -942,33 +971,31 @@ else:
             soma = [s for s in soma if all(g in s["tags"].lower() for g in genres)]
             if codec and codec != "MP3":
                 soma = []
-            soma = [s for s in soma if s["bitrate"] >= min_bitrate]
-            stations += soma
+            stations += [s for s in soma if s["bitrate"] >= min_bitrate]
     except Exception as e:
-        st.sidebar.error(f"SomaFM: {e}")
+        st.error(f"SomaFM: {e}")
 
 jump = st.session_state.get("jump")
 if jump and fav_key(jump) not in {fav_key(x) for x in stations}:
     stations.insert(0, jump)
 
 if not stations:
-    st.info("No stations match these filters. Try removing a genre, state or language, or press ↺ Reset filters in the sidebar." if view == "Browse"
-            else "No favorites yet. Browse stations and tap ☆ Save on one you like.")
+    st.info("No stations match these filters. Try removing a genre, state or language, or tap ↺ Reset filters." if nav == NAV[0]
+            else "No saved stations yet. Open Radio and tap ☆ Save on one you like.")
     st.stop()
 
 if st.session_state.get("pick") not in {fav_key(s) for s in stations}:
     st.session_state["pick"] = fav_key(stations[0])
 station = next(s for s in stations if fav_key(s) == st.session_state["pick"])
 
-left, right = st.columns([2, 3], gap="large")
+playcol, listcol = st.columns([3, 2], gap="large")  # player first, so phones see it before the list
 
-with left:
-    st.subheader(f"Stations ({len(stations)})")
-    with st.container(height=560):
+with listcol:
+    st.markdown(f"**Stations** · {len(stations)}")
+    with st.container(height=480):
         for s in stations:
             c1, c2 = st.columns([1, 6])
-            if s["logo"]:
-                safe_img(c1, s["logo"], 36)
+            safe_img(c1, s["logo"], 48, marker=True)
             star = "⭐ " if fav_key(s) in st.session_state["favs"] else ""
             playing = "▶ " if fav_key(s) == st.session_state["pick"] else ""
             if c2.button(f"{playing}{star}{s['name']}", key=f"b_{fav_key(s)}", use_container_width=True):
@@ -992,53 +1019,46 @@ def now_playing(station):
                    + (f"  \n_Stream says:_ {raw}" if raw else ""))
         return
 
-    st.markdown(f"### 🎵 {title}")
-    st.markdown(f"**{artist}**")
-
     itu = itunes_lookup(artist, title)
     mb = musicbrainz_info(artist, title)
     art = itu.get("art") or mb.get("art")
     year = mb.get("year") or itu.get("year")
     album = itu.get("album") or mb.get("album") or album_hint
-
     log_song(station, artist, title, art, year, album)
 
-    c1, c2 = st.columns([1, 1.4])
+    st.caption("NOW PLAYING")
+    c1, c2 = st.columns([1, 2])
     with c1:
         if art:
             safe_img(st, art, None)
         else:
             st.caption("No album art found.")
     with c2:
-        st.markdown(f"**Album:** {album or '—'}")
-        st.markdown(f"**Year released:** {year or '—'}")
-        if itu.get("genre"):
-            st.markdown(f"**Genre:** {itu['genre']}")
+        st.markdown(f"### {title}")
+        st.markdown(f"**{artist}**")
+        st.caption(" · ".join(v for v in [album, year, itu.get("genre")] if v))
         if itu.get("link"):
             st.markdown(f"[Open in Apple Music]({itu['link']})")
-
     st.divider()
     render_about(artist, mb)
 
 
-with right:
-    h1, h2 = st.columns([1, 5])
-    if station["logo"]:
-        safe_img(h1, station["logo"], 64)
-    h2.subheader(station["name"])
-    h2.caption(" · ".join(x for x in [station["country"], station["tags"][:60], station["codec"],
+with playcol:
+    st.markdown(f"### {station['name']}")
+    st.caption(" · ".join(x for x in [station.get("tags", "")[:50], station["codec"],
                                       f"{station['bitrate']} kbps" if station["bitrate"] else ""] if x))
+    viz = st.segmented_control("Display", ["Equalizer", "Tuner"], default="Equalizer", key="viz",
+                               label_visibility="collapsed") or "Equalizer"
+    components.html(player_html(station["stream"], station["name"], viz), height=290)
     is_fav = fav_key(station) in st.session_state["favs"]
-    st.button("⭐ Saved - click to remove" if is_fav else "☆ Save to favorites",
-              on_click=toggle_fav, args=(station,), key="favbtn")
-    components.html(player_html(station["stream"], station["name"], station["logo"], viz), height=330)
+    st.button("⭐ Saved. Tap to remove" if is_fav else "☆ Save station", on_click=toggle_fav, args=(station,),
+              key="favbtn", use_container_width=True)
+    if station["stream"].startswith("http://"):
+        st.warning("This stream is plain HTTP, so browsers may block it on an HTTPS site. Try another station.")
     with st.expander("Player not working? Use the basic player"):
         st.audio(station["stream"])
     if station.get("desc"):
         st.caption(station["desc"])
-    if station["stream"].startswith("http://"):
-        st.warning("This stream is plain HTTP. If the app is hosted on HTTPS (e.g. Streamlit Cloud), "
-                   "browsers may block it. It will work when running locally.")
     if station["homepage"]:
         st.markdown(f"[Station website]({station['homepage']})")
     st.divider()
