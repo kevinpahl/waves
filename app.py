@@ -608,12 +608,13 @@ a {color:var(--accent) !important;}
 .waves-word b {background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text;
   -webkit-text-fill-color:transparent;}
 /* header row stays on one line, even on phones */
-div[data-testid="stHorizontalBlock"]:has(.waves-brand) {flex-wrap:nowrap !important; align-items:center;}
-div[data-testid="stHorizontalBlock"]:has(.waves-brand) > div {min-width:0 !important;}
-/* list rows (logo + text) stay side by side on phones */
-div[data-testid="stHorizontalBlock"]:has(.rowm) {flex-wrap:nowrap !important; gap:.7rem !important; align-items:center;}
-div[data-testid="stHorizontalBlock"]:has(.rowm) > div:first-child {flex:0 0 52px !important; min-width:52px !important; width:52px !important;}
-div[data-testid="stHorizontalBlock"]:has(.rowm) > div:last-child {flex:1 1 auto !important; min-width:0 !important;}
+div[data-testid="stHorizontalBlock"]:has(.waves-brand):not(:has(div[data-testid="stHorizontalBlock"])) {flex-wrap:nowrap !important; align-items:center;}
+div[data-testid="stHorizontalBlock"]:has(.waves-brand):not(:has(div[data-testid="stHorizontalBlock"])) > div {min-width:0 !important;}
+/* list rows (logo + text) stay side by side on phones.
+   Only the innermost row blocks: skip any block that contains another row block (e.g. the page layout). */
+div[data-testid="stHorizontalBlock"]:has(.rowm):not(:has(div[data-testid="stHorizontalBlock"])) {flex-wrap:nowrap !important; gap:.7rem !important; align-items:center;}
+div[data-testid="stHorizontalBlock"]:has(.rowm):not(:has(div[data-testid="stHorizontalBlock"])) > div:first-child {flex:0 0 52px !important; min-width:52px !important; width:52px !important;}
+div[data-testid="stHorizontalBlock"]:has(.rowm):not(:has(div[data-testid="stHorizontalBlock"])) > div:last-child {flex:1 1 auto !important; min-width:0 !important;}
 .ph {width:48px; height:48px; border-radius:10px; background:var(--surface2); display:flex; align-items:center; justify-content:center; font-size:20px;}
 /* nav: full-width segmented pills */
 div[data-testid="stSegmentedControl"], div[data-testid="stButtonGroup"] {width:100%;}
@@ -632,6 +633,11 @@ div[data-testid="stButtonGroup"] button[kind*="Active"] * {color:#04201a !import
   background:var(--surface); text-align:left; justify-content:flex-start; transition:background .15s, border-color .15s;}
 .stButton > button *, .stDownloadButton > button *, .stLinkButton > a * {color:var(--text) !important;}
 .stButton > button:hover, .stLinkButton > a:hover {border-color:var(--accent); background:var(--surface2);}
+/* account popover button + nav labels */
+[data-testid="stPopover"] button, button[data-testid="stPopoverButton"] {background:var(--surface) !important; border:1px solid var(--line) !important;
+  border-radius:12px !important; min-height:46px; justify-content:center;}
+[data-testid="stPopover"] button *, button[data-testid="stPopoverButton"] * {color:var(--text) !important;}
+div[data-testid="stSegmentedControl"] button p, div[data-testid="stButtonGroup"] button p {white-space:nowrap; overflow:visible !important; text-overflow:clip !important;}
 /* inputs */
 [data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="base-input"], input, textarea {
   background:var(--surface) !important; color:var(--text) !important; border-color:var(--line) !important; border-radius:12px !important;}
@@ -1006,7 +1012,7 @@ else:
     except Exception as e:
         all_tags, languages = [], [""]
         notice(str(e), "warn")
-    with st.expander("🎚 Filters"):
+    with st.expander("⚙️ Filters"):
         genres = st.multiselect("Genres (all must match)", sorted(set(GENRE_PRESETS + all_tags)), key="f_genres")
         f1, f2 = st.columns(2)
         with f1:
