@@ -7,6 +7,7 @@ All APIs used are free and need no API key.
 """
 import re
 import json
+import base64
 import time
 import hmac
 import hashlib
@@ -90,7 +91,9 @@ class RemoteStore:
             url = url[: -len("/rest/v1")]
         self.base = url + "/rest/v1/waves_users"
         key = key.strip()
-        self.h = {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        self.h = {"apikey": key, "Content-Type": "application/json"}
+        if key.startswith("eyJ"):  # legacy JWT-style keys also go in the Authorization header; sb_secret_ keys must not
+            self.h["Authorization"] = f"Bearer {key}"
 
     def get(self, u):
         r = requests.get(self.base, headers=self.h, params={"username": f"eq.{u}", "select": "*"}, timeout=10)
@@ -123,6 +126,17 @@ class RemoteStore:
 @st.cache_data(ttl=60, show_spinner=False)
 def _supabase_problem(url, key):
     """Empty string if Supabase works, otherwise a short description of what is wrong."""
+    k = key.strip()
+    role = ""
+    if k.startswith("eyJ"):
+        try:
+            seg = k.split(".")[1]
+            role = json.loads(base64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4))).get("role", "")
+        except Exception:
+            pass
+    if role == "anon" or k.startswith("sb_publishable_"):
+        return ("The key in Secrets is the public (anon / publishable) key. "
+                "Replace it with the service_role / secret key from Supabase: Project Settings, then API Keys.")
     try:
         r = RemoteStore(url, key)
         resp = requests.get(r.base, headers=r.h, params={"select": "username", "limit": 1}, timeout=10)
