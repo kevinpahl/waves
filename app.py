@@ -1,4 +1,4 @@
-"""Waves - retro public radio explorer (Streamlit).
+"""Waves - retro US radio explorer + song search (Streamlit).
 
 Stations : Radio Browser (radio-browser.info) + SomaFM
 Now playing : ICY stream metadata / SomaFM songs API
@@ -7,6 +7,10 @@ All APIs used are free and need no API key.
 """
 import re
 import json
+import time
+import hmac
+import hashlib
+import secrets
 import html
 import csv
 import io
@@ -27,30 +31,199 @@ RB_MIRRORS = [
 ]
 
 
-# ───────────────────────── Favorites (saved to favorites.json) ─────────────────────────
-FAV_PATH = Path(__file__).with_name("favorites.json")
+# ───────────────────────── Accounts + storage ─────────────────────────
+# Remote mode : Supabase (free Postgres) via its REST API; needs [supabase] url + key in Streamlit secrets.
+# Local mode  : users.json next to app.py (fine for your own computer; NOT permanent on Streamlit Cloud).
+USERS_PATH = Path(__file__).with_name("users.json")
+TOKEN_DAYS = 30
+USER_RE = re.compile(r"^[a-z0-9_.-]{3,32}$")
+
+
+def _sha(x):
+    return hashlib.sha256(x.encode()).hexdigest()
+
+
+def hash_pw(pw, salt_hex):
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt_hex), 200_000).hex()
+
+
+class LocalStore:
+    mode = "local"
+
+    def _all(self):
+        try:
+            return json.loads(USERS_PATH.read_text())
+        except Exception:
+            return {}
+
+    def get(self, u):
+        return self._all().get(u)
+
+    def create(self, rec):
+        d = self._all()
+        if rec["username"] in d:
+            return False
+        d[rec["username"]] = rec
+        USERS_PATH.write_text(json.dumps(d, indent=2))
+        return True
+
+    def update(self, u, fields):
+        d = self._all()
+        if u in d:
+            d[u].update(fields)
+            USERS_PATH.write_text(json.dumps(d, indent=2))
+
+    def find_by_token(self, th):
+        now = time.time()
+        for rec in self._all().values():
+            if any(t["h"] == th and t["exp"] > now for t in rec.get("tokens") or []):
+                return rec
+        return None
+
+
+class RemoteStore:
+    mode = "supabase"
+
+    def __init__(self, url, key):
+        self.base = url.rstrip("/") + "/rest/v1/waves_users"
+        self.h = {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+
+    def get(self, u):
+        r = requests.get(self.base, headers=self.h, params={"username": f"eq.{u}", "select": "*"}, timeout=10)
+        r.raise_for_status()
+        rows = r.json()
+        return rows[0] if rows else None
+
+    def create(self, rec):
+        r = requests.post(self.base, headers={**self.h, "Prefer": "return=minimal"}, json=rec, timeout=10)
+        if r.status_code == 409:
+            return False
+        r.raise_for_status()
+        return True
+
+    def update(self, u, fields):
+        r = requests.patch(self.base, headers=self.h, params={"username": f"eq.{u}"}, json=fields, timeout=10)
+        r.raise_for_status()
+
+    def find_by_token(self, th):
+        r = requests.get(self.base, headers=self.h, timeout=10,
+                         params={"tokens": 'cs.[{"h":"%s"}]' % th, "select": "*"})
+        r.raise_for_status()
+        now = time.time()
+        for rec in r.json():
+            if any(t["h"] == th and t["exp"] > now for t in rec.get("tokens") or []):
+                return rec
+        return None
+
+
+@st.cache_resource
+def get_store():
+    try:
+        cfg = st.secrets["supabase"]
+        return RemoteStore(cfg["url"], cfg["key"])
+    except Exception:
+        return LocalStore()
+
+
+STORE = get_store()
+
+st.session_state.setdefault("favs", {})
+st.session_state.setdefault("history", [])
+
+
+def sign_up(username, pw):
+    u = username.strip().lower()
+    if not USER_RE.match(u):
+        return "Username: 3-32 characters, letters, numbers, . _ - only."
+    if len(pw) < 6:
+        return "Password must be at least 6 characters."
+    salt = secrets.token_hex(16)
+    rec = {"username": u, "salt": salt, "pw_hash": hash_pw(pw, salt), "favorites": [], "history": [], "tokens": []}
+    try:
+        if not STORE.create(rec):
+            return "That username is taken."
+    except Exception as e:
+        return f"Could not reach the account database: {e}"
+    return None
+
+
+def check_login(username, pw):
+    """Returns (username, None) on success or (None, error message)."""
+    if st.session_state.get("fails", 0) >= 5:
+        return None, "Too many failed attempts. Reload the page to try again."
+    u = username.strip().lower()
+    try:
+        rec = STORE.get(u)
+    except Exception as e:
+        return None, f"Could not reach the account database: {e}"
+    if not rec or not hmac.compare_digest(hash_pw(pw, rec["salt"]), rec["pw_hash"]):
+        st.session_state["fails"] = st.session_state.get("fails", 0) + 1
+        return None, "Wrong username or password."
+    return u, None
+
+
+def start_session(rec, remember):
+    st.session_state["user"] = rec["username"]
+    st.session_state["favs"] = {fav_key(s): s for s in rec.get("favorites") or []}
+    st.session_state["history"] = rec.get("history") or []
+    st.session_state.pop("guest", None)
+    if remember:
+        tok = secrets.token_urlsafe(32)
+        toks = [t for t in rec.get("tokens") or [] if t["exp"] > time.time()][-4:]
+        toks.append({"h": _sha(tok), "exp": time.time() + TOKEN_DAYS * 86400})
+        try:
+            STORE.update(rec["username"], {"tokens": toks})
+            st.query_params["t"] = tok  # bookmark this URL to stay signed in
+        except Exception:
+            pass
+
+
+def sign_out():
+    u, tok = st.session_state.get("user"), st.query_params.get("t")
+    if u and tok:
+        try:
+            rec = STORE.get(u)
+            STORE.update(u, {"tokens": [t for t in rec.get("tokens") or [] if t["h"] != _sha(tok)]})
+        except Exception:
+            pass
+    st.query_params.clear()
+    for k in ("user", "guest", "pick", "jump", "persist_err"):
+        st.session_state.pop(k, None)
+    st.session_state["favs"], st.session_state["history"] = {}, []
+
+
+def leave_guest():
+    for k in ("guest", "pick", "jump"):
+        st.session_state.pop(k, None)
+    st.session_state["favs"], st.session_state["history"] = {}, []
+
+
+def persist():
+    u = st.session_state.get("user")
+    if not u:
+        return  # guests: session only
+    try:
+        STORE.update(u, {"favorites": list(st.session_state["favs"].values()),
+                         "history": st.session_state["history"]})
+        st.session_state.pop("persist_err", None)
+    except Exception as e:
+        st.session_state["persist_err"] = str(e)
+
+
+# ───────────────────────── Favorites + song history ─────────────────────────
+HIST_MAX = 200
 
 
 def fav_key(s):
     return f"{s['source']}:{s['id']}"
 
 
-def load_favorites():
-    try:
-        return {fav_key(s): s for s in json.loads(FAV_PATH.read_text())}
-    except Exception:
-        return {}
-
-
 def save_favorites(favs):
-    try:
-        FAV_PATH.write_text(json.dumps(list(favs.values()), indent=2))
-    except Exception:
-        st.sidebar.warning("Couldn't write favorites.json; favorites last for this session only.")
+    persist()
 
 
-if "favs" not in st.session_state:
-    st.session_state["favs"] = load_favorites()
+def save_history(h):
+    persist()
 
 
 def toggle_fav(s):
@@ -61,25 +234,6 @@ def toggle_fav(s):
     else:
         favs[k] = s
     save_favorites(favs)
-
-
-# ───────────────────────── Song history (saved to history.json) ─────────────────────────
-HIST_PATH = Path(__file__).with_name("history.json")
-HIST_MAX = 200
-
-
-def save_history(h):
-    try:
-        HIST_PATH.write_text(json.dumps(h, indent=2))
-    except Exception:
-        pass
-
-
-if "history" not in st.session_state:
-    try:
-        st.session_state["history"] = json.loads(HIST_PATH.read_text())
-    except Exception:
-        st.session_state["history"] = []
 
 
 def log_song(station, artist, title, art=None, year=None, album=None):
@@ -131,7 +285,7 @@ SORTS = {"Most votes": ("votes", True), "Most popular (clicks)": ("clickcount", 
 
 
 @st.cache_data(ttl=600, show_spinner=False)
-def rb_search(name, country, tags, language, codec, min_bitrate, sort, limit):
+def rb_search(name, state, tags, language, codec, min_bitrate, sort, limit):
     order, rev = SORTS[sort]
     params = {"limit": limit, "hidebroken": "true", "order": order, "reverse": str(rev).lower()}
     if language:
@@ -143,9 +297,9 @@ def rb_search(name, country, tags, language, codec, min_bitrate, sort, limit):
         params["bitrateMin"] = min_bitrate
     if name:
         params["name"] = name
-    if country:
-        params["country"] = country
-        params["countryExact"] = "true"
+    params["countrycode"] = "US"  # United States only
+    if state:
+        params["state"] = state
     if tags:
         params["tagList"] = ",".join(tags)  # all selected genres must match
         params["tagExact"] = "true"
@@ -319,6 +473,81 @@ def wikipedia_summary(artist, wiki_title=None):
 
 import streamlit.components.v1 as components
 
+US_STATES = ["Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware",
+    "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana",
+    "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana",
+    "Nebraska", "Nevada", "New Hampshire", "New Jersey", "New Mexico", "New York", "North Carolina",
+    "North Dakota", "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island", "South Carolina",
+    "South Dakota", "Tennessee", "Texas", "Utah", "Vermont", "Virginia", "Washington", "West Virginia",
+    "Wisconsin", "Wyoming", "District of Columbia"]
+
+
+def render_about(artist, mb):
+    st.markdown(f"#### About {mb.get('name') or artist}")
+    bits = []
+    if mb.get("type"):
+        bits.append(mb["type"])
+    if mb.get("country"):
+        bits.append(mb["country"])
+    if mb.get("begin"):
+        span = mb["begin"] + (f" – {mb['end']}" if mb.get("end") else " – present")
+        bits.append(f"Active {span}")
+    if bits:
+        st.markdown(" · ".join(bits))
+    if mb.get("genres"):
+        st.markdown("**Genres:** " + ", ".join(mb["genres"]))
+    wiki = wikipedia_summary(artist, mb.get("wiki_title"))
+    if wiki and wiki.get("extract"):
+        st.write(wiki["extract"])
+        if wiki.get("url"):
+            st.markdown(f"[Read more on Wikipedia]({wiki['url']})")
+    if mb.get("members"):
+        st.markdown("**Members**")
+        current = [m for m in mb["members"] if not m.get("ended")]
+        former = [m for m in mb["members"] if m.get("ended")]
+        if current:
+            st.markdown(", ".join(m["name"] for m in current))
+        if former:
+            with st.expander(f"Former members ({len(former)})"):
+                st.markdown("\n".join(f"- {m['name']} ({m.get('from') or '?'}–{m.get('to') or '?'})" for m in former))
+    st.caption("Data: iTunes Search, MusicBrainz, Cover Art Archive, Wikipedia")
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def song_search(q):
+    """Search iTunes (free, no key). Every result has a playable 30-second preview."""
+    r = requests.get("https://itunes.apple.com/search", headers=UA, timeout=10,
+                     params={"term": q, "media": "music", "entity": "song", "limit": 30, "country": "US"})
+    r.raise_for_status()
+    out = []
+    for x in r.json().get("results", []):
+        if not x.get("previewUrl"):
+            continue
+        out.append({"id": x["trackId"], "title": x["trackName"], "artist": x["artistName"],
+                    "album": x.get("collectionName"), "year": (x.get("releaseDate") or "")[:4],
+                    "genre": x.get("primaryGenreName"), "preview": x["previewUrl"], "link": x.get("trackViewUrl"),
+                    "art": (x.get("artworkUrl100") or "").replace("100x100", "400x400")})
+    return out
+
+
+def youtube_key():
+    try:
+        return st.secrets["youtube"]["key"]
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def youtube_find(query, key):
+    """Top embeddable music video for a query (YouTube Data API v3, needs a free key)."""
+    r = requests.get("https://www.googleapis.com/youtube/v3/search", timeout=10,
+                     params={"part": "snippet", "q": query, "type": "video", "videoEmbeddable": "true",
+                             "videoCategoryId": "10", "maxResults": 1, "key": key})
+    r.raise_for_status()
+    items = r.json().get("items", [])
+    return (items[0]["id"]["videoId"], items[0]["snippet"]["title"]) if items else None
+
+
 CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Bungee&family=Space+Mono:wght@400;700&family=VT323&display=swap');
@@ -390,7 +619,7 @@ section[data-testid="stSidebar"] {background:linear-gradient(180deg,#2e1c10,#241
     <circle cx="47" cy="29" r="7" fill="#f3e4c1" stroke="#0d0804" stroke-width="2"/><line x1="47" y1="29" x2="47" y2="24" stroke="#0d0804" stroke-width="2"/>
     <circle cx="47" cy="45" r="4" fill="#ffb000" stroke="#0d0804" stroke-width="2"/>
   </svg>
-  <div><div class="waves-title">WAVES</div><div class="waves-tag">★ radio from everywhere ★</div></div>
+  <div><div class="waves-title">WAVES</div><div class="waves-tag">★ american radio, coast to coast ★</div></div>
 </div>
 <div class="retro-stripe"></div>
 """
@@ -488,12 +717,68 @@ draw();
 </script>""".replace("__STREAM__", stream.replace(chr(34), "%22")).replace("__NAME__", name.replace("<", "&lt;")).replace("__STYLE__", style)
 
 
-view = st.segmented_control("nav", ["Browse", "⭐ Favorites", "🕘 History"], default="Browse",
+# ───────────────────────── Sign-in gate ─────────────────────────
+if "user" not in st.session_state and not st.session_state.get("guest"):
+    tok = st.query_params.get("t")
+    if tok and not st.session_state.get("tried_token"):
+        st.session_state["tried_token"] = True
+        try:
+            rec = STORE.find_by_token(_sha(tok))
+            if rec:
+                start_session(rec, remember=False)
+                st.rerun()
+        except Exception:
+            pass
+
+if "user" not in st.session_state and not st.session_state.get("guest"):
+    _, mid, _ = st.columns([1, 2, 1])
+    with mid:
+        st.markdown("### 🔐 Tune in")
+        tab_in, tab_new = st.tabs(["Sign in", "Create account"])
+        with tab_in:
+            with st.form("login"):
+                u = st.text_input("Username")
+                pw = st.text_input("Password", type="password")
+                remember = st.checkbox("Keep me signed in on this device", value=True)
+                go = st.form_submit_button("Sign in", use_container_width=True)
+            if go:
+                name, err = check_login(u, pw)
+                if err:
+                    st.error(err)
+                else:
+                    start_session(STORE.get(name), remember)
+                    st.rerun()
+        with tab_new:
+            with st.form("signup"):
+                u2 = st.text_input("Pick a username")
+                p1 = st.text_input("Password (6+ characters)", type="password")
+                p2 = st.text_input("Repeat password", type="password")
+                remember2 = st.checkbox("Keep me signed in on this device", value=True, key="rem2")
+                go2 = st.form_submit_button("Create account", use_container_width=True)
+            if go2:
+                if p1 != p2:
+                    st.error("Passwords don't match.")
+                else:
+                    err = sign_up(u2, p1)
+                    if err:
+                        st.error(err)
+                    else:
+                        name, _ = check_login(u2, p1)
+                        start_session(STORE.get(name), remember2)
+                        st.rerun()
+        if st.button("Continue as guest (favorites won't be saved)", use_container_width=True):
+            st.session_state["guest"] = True
+            st.rerun()
+        st.caption("Storage: " + ("Supabase database (permanent)." if STORE.mode == "supabase" else
+                   "local file. Fine on your own computer; on Streamlit Cloud it resets when the app restarts."))
+    st.stop()
+
+view = st.segmented_control("nav", ["Browse", "🎵 Songs", "⭐ Favorites", "🕘 History"], default="Browse",
                             label_visibility="collapsed") or "Browse"
 
 
 def reset_filters():
-    for k, v in {"f_sources": ["Radio Browser", "SomaFM"], "f_q": "", "f_genres": [], "f_country": "",
+    for k, v in {"f_sources": ["Radio Browser", "SomaFM"], "f_q": "", "f_genres": [], "f_state": "",
                  "f_language": "", "f_codec": "", "f_bitrate": 0, "f_sort": "Most votes"}.items():
         st.session_state[k] = v
 
@@ -501,6 +786,16 @@ def reset_filters():
 GENRE_PRESETS = ["rock", "pop", "jazz", "classical", "country", "hip hop", "electronic", "news", "talk", "oldies", "blues", "reggae"]
 
 with st.sidebar:
+    if st.session_state.get("user"):
+        st.markdown(f"**👤 {st.session_state['user']}**")
+        st.button("Sign out", on_click=sign_out)
+        if st.session_state.get("persist_err"):
+            st.warning("Couldn't save to your account: " + st.session_state["persist_err"][:120])
+        st.divider()
+    else:
+        st.caption("Guest mode: favorites and history last only for this visit.")
+        st.button("Sign in / create account", on_click=leave_guest)
+        st.divider()
     st.markdown("### 📻 Filters")
     viz = st.selectbox("Visualizer", ["LED Bars", "VU Meters", "Scope"])
     st.divider()
@@ -511,20 +806,23 @@ with st.sidebar:
             sources = ["Radio Browser", "SomaFM"]  # nothing picked = search everywhere
         q = st.text_input("Station name contains", key="f_q")
         try:
-            countries = [""] + rb_countries()
             all_tags = rb_tags()
             languages = [""] + rb_languages()
         except Exception as e:
-            countries, all_tags, languages = [""], [], [""]
+            all_tags, languages = [], [""]
             st.warning(str(e))
         genres = st.multiselect("Genres (all must match)", sorted(set(GENRE_PRESETS + all_tags)),
                                 help="Pick several to narrow results, e.g. rock + classic.", key="f_genres")
-        country = st.selectbox("Country", countries, key="f_country")
+        state = st.selectbox("State", [""] + US_STATES, format_func=lambda x: x or "All states", key="f_state")
         language = st.selectbox("Language", languages, key="f_language")
         codec = st.selectbox("Format", ["", "MP3", "AAC", "AAC+", "OGG"], format_func=lambda x: x or "Any", key="f_codec")
         min_bitrate = st.select_slider("Minimum bitrate (kbps)", [0, 64, 96, 128, 192, 256], value=0, key="f_bitrate")
         sort = st.selectbox("Sort by", list(SORTS), key="f_sort")
         limit = st.slider("Max Radio Browser results", 10, 200, 50, 10)
+    elif view == "🎵 Songs":
+        st.caption("Search any song or artist. You get a 30-second preview from iTunes, plus the full song on YouTube.")
+        if not youtube_key():
+            st.caption("To play full songs inside Waves, add a free YouTube API key to Secrets (see setup notes).")
     elif view == "🕘 History":
         hq = st.text_input("Search history (artist, song, station)")
         st.caption(f"{len(st.session_state['history'])} songs logged (last {HIST_MAX} kept)")
@@ -544,6 +842,64 @@ with st.sidebar:
         genres = st.multiselect("Genres", sorted({t.strip().lower() for f in st.session_state["favs"].values()
                                                   for t in f.get("tags", "").split(",") if t.strip()}))
         st.caption(f"{len(st.session_state['favs'])} saved")
+
+if view == "🎵 Songs":
+    st.subheader("Song search")
+    sq = st.text_input("Search for a song or artist", key="song_q", placeholder="e.g. Fleetwood Mac Dreams")
+    try:
+        results = song_search(sq.strip()) if sq.strip() else []
+    except Exception as e:
+        results = []
+        st.error(f"Song search failed: {e}")
+    if sq.strip() and not results:
+        st.info("No playable results. Try a different search.")
+    sel = st.session_state.get("song")
+    if results and (not sel or sel["id"] not in {x["id"] for x in results}):
+        sel = results[0]
+        st.session_state["song"] = sel
+    if results:
+        lc, rc = st.columns([3, 2], gap="large")
+        with lc:
+            with st.container(height=620):
+                for x in results:
+                    c1, c2 = st.columns([1, 6])
+                    safe_img(c1, x["art"], 48)
+                    mark = "▶ " if sel and x["id"] == sel["id"] else ""
+                    if c2.button(f"{mark}{x['title']} - {x['artist']}", key=f"sg{x['id']}", use_container_width=True):
+                        st.session_state["song"] = x
+                        st.session_state.pop("yt", None)
+                        st.rerun()
+        with rc:
+            safe_img(st, sel["art"], None)
+            st.markdown(f"### {sel['title']}")
+            st.markdown(f"**{sel['artist']}**")
+            st.markdown(" · ".join(v for v in [sel.get("album"), sel.get("year"), sel.get("genre")] if v))
+            st.audio(sel["preview"])
+            st.caption("30-second preview via iTunes.")
+            q_yt = f"{sel['artist']} {sel['title']}"
+            key = youtube_key()
+            if key:
+                if st.button("▶ Play full song (YouTube)", key="ytbtn"):
+                    try:
+                        st.session_state["yt"] = (sel["id"], youtube_find(q_yt, key))
+                    except Exception as e:
+                        st.error(f"YouTube search failed: {e}")
+                yt = st.session_state.get("yt")
+                if yt and yt[0] == sel["id"]:
+                    if yt[1]:
+                        components.html(
+                            f'<iframe width="100%" height="300" src="https://www.youtube.com/embed/{yt[1][0]}?autoplay=1" '
+                            f'allow="autoplay; encrypted-media" allowfullscreen '
+                            f'style="border:3px solid #0d0804;border-radius:6px"></iframe>', height=315)
+                        st.caption(yt[1][1])
+                    else:
+                        st.info("No embeddable video found.")
+            st.link_button("Search on YouTube ↗", "https://www.youtube.com/results?search_query=" + requests.utils.quote(q_yt))
+            if sel.get("link"):
+                st.link_button("Open in Apple Music ↗", sel["link"])
+        st.divider()
+        render_about(sel["artist"], musicbrainz_info(sel["artist"], sel["title"]))
+    st.stop()
 
 if view == "🕘 History":
     st.subheader("Recently played songs")
@@ -575,11 +931,11 @@ if view == "⭐ Favorites":
 else:
     try:
         if "Radio Browser" in sources:
-            stations += rb_search(q, country, tuple(genres), language, codec, min_bitrate, sort, limit)
+            stations += rb_search(q, state, tuple(genres), language, codec, min_bitrate, sort, limit)
     except Exception as e:
         st.sidebar.error(f"Radio Browser: {e}")
     try:
-        if "SomaFM" in sources and not language and (not country or country == "The United States Of America"):
+        if "SomaFM" in sources and not language and not state:
             soma = somafm_stations()
             if q:
                 soma = [s for s in soma if q.lower() in s["name"].lower()]
@@ -596,7 +952,7 @@ if jump and fav_key(jump) not in {fav_key(x) for x in stations}:
     stations.insert(0, jump)
 
 if not stations:
-    st.info("No stations match these filters. Try removing a genre, country or language, or press ↺ Reset filters in the sidebar." if view == "Browse"
+    st.info("No stations match these filters. Try removing a genre, state or language, or press ↺ Reset filters in the sidebar." if view == "Browse"
             else "No favorites yet. Browse stations and tap ☆ Save on one you like.")
     st.stop()
 
@@ -662,34 +1018,7 @@ def now_playing(station):
             st.markdown(f"[Open in Apple Music]({itu['link']})")
 
     st.divider()
-    st.markdown(f"#### About {mb.get('name') or artist}")
-    bits = []
-    if mb.get("type"):
-        bits.append(mb["type"])
-    if mb.get("country"):
-        bits.append(mb["country"])
-    if mb.get("begin"):
-        span = mb["begin"] + (f" – {mb['end']}" if mb.get("end") else " – present")
-        bits.append(f"Active {span}")
-    if bits:
-        st.markdown(" · ".join(bits))
-    if mb.get("genres"):
-        st.markdown("**Genres:** " + ", ".join(mb["genres"]))
-    wiki = wikipedia_summary(artist, mb.get("wiki_title"))
-    if wiki and wiki.get("extract"):
-        st.write(wiki["extract"])
-        if wiki.get("url"):
-            st.markdown(f"[Read more on Wikipedia]({wiki['url']})")
-    if mb.get("members"):
-        st.markdown("**Members**")
-        current = [m for m in mb["members"] if not m.get("ended")]
-        former = [m for m in mb["members"] if m.get("ended")]
-        if current:
-            st.markdown(", ".join(m["name"] for m in current))
-        if former:
-            with st.expander(f"Former members ({len(former)})"):
-                st.markdown("\n".join(f"- {m['name']} ({m.get('from') or '?'}–{m.get('to') or '?'})" for m in former))
-    st.caption("Data: iTunes Search, MusicBrainz, Cover Art Archive, Wikipedia")
+    render_about(artist, mb)
 
 
 with right:
